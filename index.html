@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sporebound — every miss grows something</title>
+<style>
+  html,body{margin:0;height:100%;background:#120d1c;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none}
+  body{display:flex;align-items:center;justify-content:center}
+  canvas{display:block;outline:none;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;
+    width:min(100vw,calc(100vh * 640 / 400));height:min(100vh,calc(100vw * 400 / 640));}
+</style>
+</head>
+<body>
+<canvas id="game" width="640" height="400" tabindex="0"></canvas>
+<script src="src/sim.js"></script>
+<script src="src/gen.js"></script>
+<script src="src/fx-manifest.js"></script>
+<script src="src/pixelkit.js"></script>
+<script src="src/enemy-manifest.js"></script>
+<script src="src/vfx.js"></script>
+<script src="src/combat.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
