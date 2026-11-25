@@ -233,7 +233,25 @@ function makeLevel(n, seedOverride) {
     if (clear.has(k)) return '.';
     if (isles.has(k)) return '#';
     if (branches.has(k)) return '-';
-    return solidAfterCarve(x, y) ? '#' : '.';
+    if (solidAfterCarve(x, y)) return '#';
+    return wallStep(x, y) ? '-' : '.';
+  }
+  /* island tops get a lip: a short branch sticking out past the edge. It's one-way, so a fling
+     up past the island's rounded underside still catches it, instead of bonking the rock and
+     falling back down */
+  const stepMemo = new Map();
+  function wallStep(x, y) {
+    return memo(stepMemo, x * 4194304 + y, () => {
+      if (solidAfterCarve(x, y - 1) || solidAfterCarve(x, y + 1) || solidAfterCarve(x, y + 2)) return false;   // needs air above and a drop below
+      for (const d of [-1, 1]) for (let w = 1; w <= 2; w++) {
+        const ex = x + d * w;                                                   // the island's top edge tile
+        if (!solidAfterCarve(ex, y) || solidAfterCarve(ex, y - 1)) continue;
+        if (!solidAfterCarve(ex - d, y + 1) && !solidAfterCarve(ex, y + 2)) continue;   // a real island, not a crumb
+        let open = true; for (let i = 0; i < w && open; i++) open = !solidAfterCarve(x + d * i, y) && !solidAfterCarve(x + d * i, y + 1);
+        if (open && !solidAfterCarve(x - d, y) && !solidAfterCarve(x - d, y + 1)) return true;
+      }
+      return false;
+    });
   }
   const pathish = (x, y) => carved(x, y) || clear.has(key(x, y)) || branches.has(key(x, y)) || isles.has(key(x, y));
   const waterMemo = new Map();

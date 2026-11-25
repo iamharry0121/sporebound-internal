@@ -84,14 +84,14 @@ const GLYPHS = {
    Text is rendered at native size to an offscreen strip, alpha-thresholded so every
    pixel is hard, then scaled by whole numbers. The 5×7 font above is the fallback. */
 const FONT_PX = 11, FONT_PAD = 4;
-const FONTS = { body: { family: 'PixelSans', file: 'PixelSans.ttf', ready: false, dy: 4 }, head: { family: 'ScrollPixel', file: 'ScrollPixel.ttf', ready: false, dy: 4 } };
+const FONTS = { body: { family: 'PixelSans', file: 'PixelSans.ttf', ready: false, dy: 4 } };
 const textCache = new Map();
 const mctx = document.createElement('canvas').getContext('2d');
 if (window.FontFace) for (const k in FONTS) {
   const F = FONTS[k];
   new FontFace(F.family, `url(assets/fonts/${F.file})`).load().then(f => { document.fonts.add(f); F.ready = true; textCache.clear(); }).catch(() => { });
 }
-const fontFor = sc => { const F = sc >= 2 ? FONTS.head : FONTS.body; return F.ready ? F : (FONTS.body.ready ? FONTS.body : null); };
+const fontFor = sc => FONTS.body.ready ? FONTS.body : null;   // one clean face everywhere: the decorative one was hard to read big
 const prep = (s, F) => F.family === 'PixelSans' ? s.replace(/·/g, '-') : s;
 const CREDIT_LINE = 'made by harry';
 function runCanvas(s, color, F) {
@@ -674,14 +674,18 @@ screen.addEventListener('pointerdown', e => {
   if (G.state === 'title') { if (ready()) { const i = menuHit(p); if (i >= 0) { G.menu = i; menuSelect(i); } } return; }
   if (G.state === 'end') { if (G.endT > 2.5) { AU.ui(); G.state = 'title'; } return; }
   if (G.state !== 'play') return;
-  if (G.paused) { G.paused = false; return; }
+  if (G.paused) {
+    if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.l) < 14) { setSens(-1); return; }
+    if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.r) < 14) { setSens(1); return; }
+    G.paused = false; return;
+  }
   if (G.phase === 'cleared') { if (G.phaseT > 1.2) nextLevel(); return; }
   if (p.x > VW - 40 && p.y < 22) { AU.setMute(!AU.muted); return; }
   if (G.phase === 'draft') { G.kbDraft = false; pickCard(draftHit(p)); return; }
   if (G.touch) for (const k in TBTN) {
     const [bx, by, br] = TBTN[k];
     if ((p.x - bx) ** 2 + (p.y - by) ** 2 < (br + 6) ** 2) {
-      if (k === 'listen') { if (!G.oracle && G.askCd <= 0 && !CB.elderActive() && !(G.w && G.w.garden)) { summonOracle(); G.askCd = 6; } return; }
+      if (k === 'listen') { if (!G.oracle && G.askCd <= 0 && canListen()) { summonOracle(); G.askCd = 6; } return; }
       touchHeld[k] = e.pointerId; if (k === 'hop') G.hopQueued = true; return;
     }
   }
@@ -742,9 +746,14 @@ window.addEventListener('keydown', e => {
   }
   if (G.phase === 'cleared') { if (go && G.phaseT > 1.2) nextLevel(); return; }
   if ((e.code === 'Escape' && !G.kbAim.on) || e.code === 'KeyP') { G.paused = !G.paused; AU.tick(); return; }
-  if (G.paused) { if (go) G.paused = false; return; }
+  if (G.paused) {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') setSens(-1);
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') setSens(1);
+    else if (go) G.paused = false;
+    return;
+  }
   if (G.phase !== 'play') return;
-  if (e.code === 'KeyQ' && !G.oracle && G.askCd <= 0 && !CB.elderActive() && !(G.w && G.w.garden)) { summonOracle(); G.askCd = 6; return; }
+  if (e.code === 'KeyQ' && !G.oracle && G.askCd <= 0 && canListen()) { summonOracle(); G.askCd = 6; return; }
   if (G.kbAim.on) {
     if (go) { if (canSling()) { const a = G.kbAim.a * Math.PI / 180, v = G.kbAim.p * vmax(); fling(Math.cos(a) * v, -Math.sin(a) * v, G.kbAim.p); } G.kbAim.on = false; }
     if (e.code === 'KeyF' || e.code === 'Escape' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') G.kbAim.on = false;
@@ -758,9 +767,14 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => { keys[e.code] = false; });
 window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; if (G.state === 'play' && (G.phase === 'play' || G.phase === 'dead')) G.paused = true; });
 
+/* fling sensitivity: how far you have to pull for full power (set in the pause menu, remembered) */
+const SENS = [0.6, 0.8, 1, 1.25, 1.6];
+let sensI = (() => { try { const v = +localStorage.getItem('sporebound_sens'); return v >= 0 && v < SENS.length && localStorage.getItem('sporebound_sens') !== null ? v : 2; } catch (e) { return 2; } })();
+function setSens(d) { sensI = Math.max(0, Math.min(SENS.length - 1, sensI + d)); try { localStorage.setItem('sporebound_sens', String(sensI)); } catch (e) { } AU.tick(); }
+const SENS_ROW = { y: 214, l: VW / 2 - 70, r: VW / 2 + 70 };
 function aimVector() {
   const a = G.aim, dx = a.sx - a.x, dy = a.sy - a.y, d = Math.hypot(dx, dy);
-  const p = Math.min(1, d / 110);
+  const p = Math.min(1, d / (110 / SENS[sensI]));
   if (d < 1) return { vx: 0, vy: 0, p: 0 };
   return { vx: dx / d * p * vmax(), vy: dy / d * p * vmax(), p };
 }
@@ -1055,7 +1069,8 @@ function cardPos(i) { return { x: VW / 2 - (3 * CW + 2 * 22) / 2 + i * (CW + 22)
 const DEAL = i => 0.12 * i, FLIP = i => 0.6 + 0.24 * i;
 function openDraft() {
   G.phase = 'draft'; G.phaseT = 0; G.oracle = null;
-  G.draft = { cards: draftCards(G.run), t: 0, hover: -1, sel: 1, picked: -1, pickT: 0, revealed: [false, false, false] };
+  let first = false; try { first = !localStorage.getItem('sporebound_draftseen'); localStorage.setItem('sporebound_draftseen', '1'); } catch (e) { }
+  G.draft = { cards: draftCards(G.run), t: 0, hover: -1, sel: 1, picked: -1, pickT: 0, revealed: [false, false, false], first };
   AU.drain();
 }
 function draftReady() { return G.draft && G.draft.picked < 0 && G.draft.t > FLIP(2) + 0.3; }
@@ -1104,7 +1119,14 @@ function renderDraft(t) {
   ctx.globalAlpha = out;
   if (draftReady()) text('Click a card  -  or arrows + Space  -  or 1 2 3', VW / 2, 284, 1, MEM.dim, 'center');
   const R = G.run;
-  if (R.order.length) {
+  if (D.first) {                                   // the first time: say plainly what just happened and why
+    ctx.globalAlpha = out * Math.min(1, Math.max(0, D.t - 0.8) * 2);
+    membrane(VW / 2 - 225, 298, 450, 58, 12, { dots: 8 });
+    text('Your DNA ran out, so you died. But you grow back changed.', VW / 2, 306, 1, '#ffe2a8', 'center');
+    text('Every death lets you pick one mutation, and it stays for the whole run.', VW / 2, 320, 1, MEM.text, 'center');
+    text('The water and rivals drain DNA. The Elder can eat your mutations.', VW / 2, 334, 1, MEM.dim, 'center');
+    ctx.globalAlpha = out;
+  } else if (R.order.length) {
     const s = 'Mutations: ' + R.order.map(id => MUT[id].name + (R.owned[id] > 1 ? ' x' + R.owned[id] : '')).join(', ');
     wrapText(s, 560).slice(0, 3).forEach((ln, i) => text(ln, VW / 2, 304 + i * 11, 1, '#6f9a90', 'center'));
   }
@@ -1214,29 +1236,33 @@ function buildMaskPortrait() {
   return c;
 }
 let maskPortrait = null;
-const WHISPERS = {
-  forward: ['Your path lies ahead. Do not look back.', 'Onward, little one. The garden is not behind you.', 'What you seek waits further along.', 'Forward. Always forward.', 'Keep rolling the way you face.'],
-  back: ['You have wandered too far. Turn back.', 'The way is behind you.', 'Retrace your roll, little spore.', 'Not this way. Turn around.', 'Sometimes the path returns to where it began.'],
-  up: ['Your path requires an ascent.', 'Look up. The way is above you.', 'Climb, little one. The light rests high.', 'What you seek waits above the roots.', 'Rise.'],
+const WHISPERS = {   // always left/right/up/down from where you are, never "behind": your facing flips too often for that to mean anything
+  right: ['Your path lies to the right.', 'Rightward, little one.', 'What you seek waits to the right.', 'Go right. Keep going.', 'The way bends right.'],
+  left: ['Your path lies to the left.', 'Leftward, little one.', 'What you seek waits to the left.', 'Go left. Keep going.', 'The way bends left.'],
+  up: ['Your path requires an ascent.', 'Look up. The way is above you.', 'Climb, little one. The light rests high.', 'What you seek waits above you.', 'Rise.'],
   down: ['Your path requires a descent.', 'The way lies below you.', 'Descend, little one. But mind the water.', 'What you seek is beneath you.', 'Lower. Lower still.'],
   near: ['You are close. So very close.', 'It is right before you.', 'Reach out. It is almost yours.'],
-  'up+forward': ['Ascend, then press onward.', 'Up, and further along.'], 'up+back': ['Climb, little one, and turn around.', 'Rise. Then go back the way you came.'],
-  'down+forward': ['Descend, then keep going.', 'Down and onward.'], 'down+back': ['Turn back, and sink lower.', 'Behind you, and beneath.'],
+  'up+right': ['Up, and to the right.', 'Climb, then go right.'], 'up+left': ['Up, and to the left.', 'Climb, then go left.'],
+  'down+right': ['Down, and to the right.', 'Descend, then go right.'], 'down+left': ['Down, and to the left.', 'Descend, then go left.'],
 };
+const FAR = [[1100, 'It is far, far away.'], [550, 'It is a long way still.'], [250, 'Not far now.'], [0, 'It is close.']];
 function whisperDirection() {
   const b = G.ball, g = G.w.goal, dx = g.x - b.x, dy = g.y - b.y;
   if (Math.hypot(dx, dy) < 70) return 'near';
-  const h = Math.sign(dx) === G.facing ? 'forward' : 'back';
+  const h = dx > 0 ? 'right' : 'left';
   const v = dy < -64 ? 'up' : dy > 48 ? 'down' : null;
-  if (v && Math.abs(dx) > 120 && Math.abs(dy) > Math.abs(dx) * 0.35 && Math.random() < 0.6) return v + '+' + h;
+  if (v && Math.abs(dx) > 120 && Math.abs(dy) > Math.abs(dx) * 0.35) return v + '+' + h;
   if (v && Math.abs(dy) > Math.abs(dx) * 0.5) return v;
   return h;
 }
+/* the hooded one won't help you dodge level 1's Elder, and goes quiet while anything hunts you */
+function canListen() { return !CB.elderActive() && !(G.w && G.w.garden) && !(G.level === 0 && G.run && !G.run.elderDone); }
 function summonOracle() {
   const dir = whisperDirection(), pool = WHISPERS[dir];
   let line = pool[Math.floor(Math.random() * pool.length)];
   if (G.oracle && G.oracle.line === line && pool.length > 1) line = pool[(pool.indexOf(line) + 1) % pool.length];
-  G.oracle = { line, t: 0, dur: 1.2 + line.length * 0.045 + 3.2, chars: 0 };
+  if (dir !== 'near') { const d = Math.hypot(G.w.goal.x - G.ball.x, G.w.goal.y - G.ball.y); line += ' ' + FAR.find(([m]) => d >= m)[1]; }
+  G.oracle = { line, t: 0, dur: 1.2 + line.length * 0.045 + 3.2, chars: 0, guide: true };
   AU.oracle();
 }
 function updateOracle(dt) {
@@ -1503,6 +1529,24 @@ function drawAim(t) {
 }
 /* the fling lesson: a ghost hand grabs the spore, pulls back away from where you need to go, lets go */
 const HAND = ['..##.....', '.#ww#....', '.#ww#....', '.#ww###..', '.#wwwww##', '##wwwwww#', '#wwwwwww#', '#wwwwwww#', '.#wwwww#.', '..#####..'];
+/* while the hooded one gives directions, a pale arrow circles the spore and points at the artifact */
+let guideA = 0;
+function drawGuide(t, dt) {
+  const on = G.oracle && G.oracle.guide && G.phase === 'play' && G.ball && G.w && G.w.goal;
+  guideA = Math.max(0, Math.min(1, guideA + (on ? dt * 3 : -dt * 1.5)));
+  if (guideA <= 0 || !G.ball || !G.w || !G.w.goal) return;
+  const b = G.ball, g = G.w.goal, dx = g.x - b.x, dy = g.y - b.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
+  if (L < 40) return;
+  const r = 30 + Math.sin(t * 5) * 3, tx = b.x + ux * r, ty = b.y + uy * r, px_ = -uy, py_ = ux;
+  for (const [col, o] of [['#1a1424', 1], ['#e6dcff', 0]]) {           // a filled chevron with a dark outline
+    ctx.globalAlpha = guideA * (o ? 0.75 : 1); ctx.fillStyle = col;
+    for (let k = 0; k <= 16; k++) {                                     // head (k < 9) tapering to a point, then a short shaft
+      const hw = k < 9 ? k * 0.5 : 1;
+      for (let s2 = -hw; s2 <= hw; s2 += 0.5) ctx.fillRect(Math.round(tx - ux * k + px_ * s2) + o, Math.round(ty - uy * k + py_ * s2) + o, 1, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
 function drawTutorial(t, dt) {
   const show = G.level === 0 && TUT.flings < 2 && G.phase === 'play' && G.run && !CB.elderActive();
   TUT.fade = Math.max(0, Math.min(1, TUT.fade + (show && !G.aim && !G.kbAim.on ? dt * 2 : -dt * 4)));
@@ -1810,6 +1854,7 @@ function renderPlay(t, dt) {
   for (const [ccx, ccy, c] of vis) ctx.drawImage(c.wat, ccx * CHUNK_PX, ccy * CHUNK_PX);
   if (G.phase === 'play' && (G.aim || G.kbAim.on)) drawAim(t);
   drawTutorial(t, dt);
+  drawGuide(t, dt);
   if (G.phase === 'play' && G.mouse && !G.touch && !G.aim) CB.drawReticle(ctx, G.mouse.x + cx, G.mouse.y + cy, t);
   drawFX(dt);
   drawParticles(dt);
@@ -1845,7 +1890,7 @@ function renderPlay(t, dt) {
   drawDNABar(t);
   drawOracle(t);
   drawTouchButtons();
-  if (!G.oracle && G.phase === 'play' && G.askCd <= 0 && !G.touch && !CB.elderActive() && !G.w.garden) text('Q: listen', 34, VH - 14, 1, 'rgba(200,190,255,0.55)', 'left', null);
+  if (!G.oracle && G.phase === 'play' && G.askCd <= 0 && !G.touch && canListen()) text('Q: listen', 34, VH - 14, 1, 'rgba(200,190,255,0.55)', 'left', null);
   if (G.roomT < 8 && G.phase === 'play' && G.level === 0 && !G.touch) {
     ctx.globalAlpha = Math.min(1, (8 - G.roomT) / 1.5);
     const hint = TUT.flings < 2 ? 'A/D roll  -  Space hop  -  click to blast toxin' : 'A/D roll  -  Space hop  -  drag to fling (again mid-air)  -  click to blast toxin';
@@ -1873,10 +1918,15 @@ function renderPlay(t, dt) {
   renderDraft(t);
   if (G.paused) {
     ctx.fillStyle = 'rgba(6,16,18,0.6)'; ctx.fillRect(0, 0, VW, VH);
-    membrane(VW / 2 - 120, 150, 240, 74, 14, { dots: 10 });
+    membrane(VW / 2 - 120, 150, 240, 96, 14, { dots: 10 });
     text('Paused', VW / 2, 160, 2, '#9ff4dc', 'center');
-    text(G.touch ? 'Tap to keep going' : 'Esc, P, Space or click to keep going', VW / 2, 192, 1, MEM.text, 'center');
-    text(AU.muted ? 'M: sound is off' : 'M: sound is on', VW / 2, 206, 1, MEM.dim, 'center');
+    text(G.touch ? 'Tap to keep going' : 'Esc, P, Space or click to keep going', VW / 2, 188, 1, MEM.text, 'center');
+    text(AU.muted ? 'M: sound is off' : 'M: sound is on', VW / 2, 200, 1, MEM.dim, 'center');
+    // fling sensitivity:  <  ■ ■ ■ □ □  >
+    const ry = SENS_ROW.y;
+    text('<', SENS_ROW.l, ry - 4, 1, sensI > 0 ? '#9ff4dc' : MEM.dim, 'center'); text('>', SENS_ROW.r, ry - 4, 1, sensI < SENS.length - 1 ? '#9ff4dc' : MEM.dim, 'center');
+    for (let i = 0; i < SENS.length; i++) { ctx.fillStyle = i <= sensI ? '#9ff4dc' : '#2c4a46'; ctx.fillRect(VW / 2 - 30 + i * 12, ry - 2, 8, 6); }
+    text(G.touch ? 'Fling sensitivity' : 'Fling sensitivity  (A / D)', VW / 2, ry + 10, 1, MEM.dim, 'center');
   }
 }
 

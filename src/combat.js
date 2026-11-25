@@ -583,7 +583,7 @@ window.makeCombat = function (A) {
     fx('popB', b.x, b.y, { sc: 1.4, speed: 22 }); ring(b.x, b.y, 60, { speed: 160 }); VX.sparkBurst(b.x, b.y, 40, { col: '#fff2cc', speed: 300, life: 0.8, curve: 6 }); VX.kick(0.8);
     burst(b.x, b.y, 26, { color: [DEEP, '#fff2cc', GLOW], speed: 130, life: 0.8 });
     popup(`-${Math.round(R.dnaLag)} DNA`, b.x, b.y - 18, '#ffb0b0');
-    G.phase = 'dead'; G.phaseT = 0.45;
+    G.phase = 'dead'; G.phaseT = 0.45; R.elderDone = true;
     G.deadHold = 1.2 + ELDER_LINE.length * 0.045 + 1.6;      // hold on the moment while the figure speaks
     const hi = ELDER_LINE.indexOf('Bounce back');
     G.oracle = { line: ELDER_LINE, hl: [hi, hi + 'Bounce back'.length], t: -0.6, dur: 1.2 + ELDER_LINE.length * 0.045 + 3.4, chars: 0 };
@@ -719,7 +719,8 @@ window.makeCombat = function (A) {
     spawnFromQueue();
     updateStalk(dt);
     // level 1: a few steps in, the Elder rises. You aren't meant to win this one.
-    if (G.level === 0 && !R.elderDone && G.roomT > 2.5 && b.grounded && Math.hypot(b.x - W().start.x, b.y - W().start.y) > 80) { if (spawnElder()) R.elderDone = true; }
+    // it only counts once it has actually eaten you: run, and it just comes up again wherever you land
+    if (G.level === 0 && !R.elderDone && !S.elder && G.roomT > 2.5 && b.grounded && Math.hypot(b.x - W().start.x, b.y - W().start.y) > 80) spawnElder();
     if (S.elder) {
       updateElder(dt);
       const e = S.elder;
