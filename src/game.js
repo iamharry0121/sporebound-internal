@@ -201,7 +201,7 @@ const AU = {
     if (this.track) { this.track.muted = m; if (!m) this.track.play().catch(() => { }); }
   },
   /* the soundtrack: Ogg Opus where supported, MP3 fallback (older Safari) */
-  MUSIC_VOL: 0.55,
+  MUSIC_VOL: 0.42,
   startMusic() {
     const a = this.track = new Audio();
     const ogg = a.canPlayType('audio/ogg; codecs="opus"');
@@ -766,7 +766,7 @@ function startLevel(n) {
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
   G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.stunned = false; G.secondWindUsed = false; G.roomSpores = 0;
-  G.oracle = null; G.oracleNext = 3.2; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
+  G.oracle = null; G.oracleNext = 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = Math.max(0, n) / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
   chunkCache.clear();
@@ -823,6 +823,7 @@ screen.addEventListener('pointerdown', e => {
     if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.l) < 14) { setSens(-1); return; }
     if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.r) < 14) { setSens(1); return; }
     if (Math.abs(p.y - MENU_ROW.y - 4) < 9 && Math.abs(p.x - VW / 2) < 70) { toMenu(); return; }
+    if (Math.abs(p.y - FULL_ROW.y - 4) < 9 && Math.abs(p.x - VW / 2) < 70) { toggleFull(); return; }
     G.paused = false; return;
   }
   if (G.phase === 'cleared') { if (G.phaseT > 1.2) nextLevel(); return; }
@@ -898,6 +899,7 @@ window.addEventListener('keydown', e => {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') setSens(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') setSens(1);
     else if (e.code === 'KeyQ') toMenu();
+    else if (e.code === 'KeyF') toggleFull();
     else if (go) G.paused = false;
     return;
   }
@@ -931,7 +933,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; i
 const SENS = [0.6, 0.8, 1, 1.25, 1.6];
 let sensI = (() => { try { const v = +localStorage.getItem('sporebound_sens'); return v >= 0 && v < SENS.length && localStorage.getItem('sporebound_sens') !== null ? v : 2; } catch (e) { return 2; } })();
 function setSens(d) { sensI = Math.max(0, Math.min(SENS.length - 1, sensI + d)); try { localStorage.setItem('sporebound_sens', String(sensI)); } catch (e) { } AU.tick(); }
-const SENS_ROW = { y: 214, l: VW / 2 - 70, r: VW / 2 + 70 }, MENU_ROW = { y: 238 };
+const SENS_ROW = { y: 206, l: VW / 2 - 50, r: VW / 2 + 50 }, MENU_ROW = { y: 232 }, FULL_ROW = { y: 250 };
 function toMenu() { G.paused = false; G.shop = null; G.aim = null; G.kbAim.on = false; G.oracle = null; G.state = 'title'; G.menu = 0; AU.ui(); }
 function aimVector() {
   const a = G.aim, dx = a.sx - a.x, dy = a.sy - a.y, d = Math.hypot(dx, dy);
@@ -951,7 +953,7 @@ function fling(vx, vy, p) {
   b.vx = vx; b.vy = vy; b.t = 0; b.restT = 0; b.padCombo = 0; b.coyote = 0;
   if (p >= 0.2) tutCount();
   AU.shoot(p);
-  { const back = Math.atan2(-vy, -vx); VX.sparkBurst(b.x, b.y, 6 + Math.round(p * 6), { angle: back, spread: 1.1, speed: 120 + p * 140, col: '#ffe6a8', life: 0.28 }); VX.ring(b.x, b.y, 10 + p * 10, { flat: 1, speed: 90 }); VX.kick(0.04 + p * 0.08, -vx / 500, -vy / 500); }
+  { const back = Math.atan2(-vy, -vx); VX.sparkBurst(b.x, b.y, 6 + Math.round(p * 6), { angle: back, spread: 1.1, speed: 120 + p * 140, col: '#ffe6a8', life: 0.28 }); VX.ring(b.x, b.y, 10 + p * 10, { flat: 1, speed: 90 }); }
   if (air) { b.slings = Math.max(0, (b.slings || 0) - 1); fx('sparkG', b.x, b.y, { sc: 0.9 }); burst(b.x, b.y, 6, { color: ['#9ff4dc', '#c8fff0'], speed: 70, life: 0.35 }); return; }
   resetAirCharges();
   fx('dust', b.x, b.y + 2, { sc: 0.8 });
@@ -1141,7 +1143,7 @@ function respawn() {
   if (G.oracleNext > 1e8) G.oracleNext = G.roomT + 6;
   G.phase = 'play'; G.trail = [];
   AU.pop(); fx('warp', G.ball.x, G.ball.y, { sc: 0.7 });
-  if (!G.oracle && Math.random() < 0.5) G.oracleNext = Math.min(G.oracleNext, G.roomT + 0.9);
+  if (!G.oracle && Math.random() < 0.2) G.oracleNext = Math.min(G.oracleNext, G.roomT + 0.9);
 }
 function lostInDark() {
   const R = G.run; let cost = Math.round(15 * R.splashCost);
@@ -1477,7 +1479,7 @@ function updateOracle(dt) {
     const o = G.oracle; o.t += dt;
     const n = Math.min(o.line.length, Math.floor(Math.max(0, o.t - 0.45) * 26));
     if (n > o.chars) { if (n % 2 === 0 && o.line[n - 1] !== ' ') AU.murmur(); o.chars = n; }
-    if (o.t > o.dur) { G.oracle = null; G.oracleNext = G.roomT + 12 + Math.random() * 12; }
+    if (o.t > o.dur) { G.oracle = null; G.oracleNext = G.roomT + 22 + Math.random() * 16; }
   } else if (G.phase === 'play' && G.roomT > G.oracleNext) summonOracle();
 }
 function drawHooded(x, y, t) {
@@ -1938,9 +1940,9 @@ function visibleChunks(fn) {
 }
 function updateCamera(dt) {
   if (G.lockCam) return;                     // photo mode can frame a shot by hand
-  const b = G.ball, look = Math.max(-80, Math.min(80, b.vx * 0.35));
-  const tx = b.x - VW / 2 + look, ty = b.y - VH * 0.55 + Math.max(-40, Math.min(60, b.vy * 0.12));
-  const k = Math.min(1, dt * 5);
+  const b = G.ball, look = Math.max(-50, Math.min(50, b.vx * 0.2));
+  const tx = b.x - VW / 2 + look, ty = b.y - VH * 0.55 + Math.max(-24, Math.min(36, b.vy * 0.07));
+  const k = Math.min(1, dt * 3.6);
   G.cam.x += (tx - G.cam.x) * k; G.cam.y += (ty - G.cam.y) * k;
 }
 function drawWorldBackground(t) {
@@ -2101,7 +2103,7 @@ function renderPlay(t, dt) {
   ctx.restore();
   drawWorldLight(cx - sx, cy - sy);
   VX.drawVignette(Math.max(0.45 + (G.tutorial ? 0.15 : Math.max(0, G.level) * 0.06), (G.dark || 0)));
-  if (G.flashA > 0) { ctx.globalAlpha = Math.min(1, G.flashA); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
+  if (G.flashA > 0) { ctx.globalAlpha = Math.min(0.35, G.flashA * 0.5); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
   if (G.aim) {
     ctx.strokeStyle = 'rgba(234,255,246,0.35)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(G.aim.sx + 0.5, G.aim.sy + 0.5); ctx.lineTo(G.aim.x + 0.5, G.aim.y + 0.5); ctx.stroke();
@@ -2159,30 +2161,31 @@ function renderPlay(t, dt) {
   renderDraft(t);
   if (G.shop) renderShop(t);
   if (G.paused) {
-    ctx.fillStyle = 'rgba(6,16,18,0.6)'; ctx.fillRect(0, 0, VW, VH);
-    membrane(VW / 2 - 120, 150, 240, 118, 14, { dots: 10 });
-    text('Paused', VW / 2, 160, 2, '#9ff4dc', 'center');
-    text(G.touch ? 'Tap to keep going' : 'Esc, P, Space or click to keep going', VW / 2, 188, 1, MEM.text, 'center');
-    text(AU.muted ? 'M: sound is off' : 'M: sound is on', VW / 2, 200, 1, MEM.dim, 'center');
-    // fling sensitivity:  <  ■ ■ ■ □ □  >
+    ctx.fillStyle = 'rgba(6,16,18,0.7)'; ctx.fillRect(0, 0, VW, VH);
+    membrane(VW / 2 - 90, 140, 180, 146, 14, { dots: 8 });
+    text('Paused', VW / 2, 150, 2, '#9ff4dc', 'center');
+    text(G.touch ? 'Tap to resume' : 'Esc to resume', VW / 2, 176, 1, MEM.dim, 'center');
     const ry = SENS_ROW.y;
     text('<', SENS_ROW.l, ry - 4, 1, sensI > 0 ? '#9ff4dc' : MEM.dim, 'center'); text('>', SENS_ROW.r, ry - 4, 1, sensI < SENS.length - 1 ? '#9ff4dc' : MEM.dim, 'center');
-    for (let i = 0; i < SENS.length; i++) { ctx.fillStyle = i <= sensI ? '#9ff4dc' : '#2c4a46'; ctx.fillRect(VW / 2 - 30 + i * 12, ry - 2, 8, 6); }
-    text(G.touch ? 'Fling sensitivity' : 'Fling sensitivity  (A / D)', VW / 2, ry + 10, 1, MEM.dim, 'center');
-    const mm = G.touch ? 'Tap here for the main menu' : 'Q: main menu', mw = textWidth(mm) + 14;
-    pill(VW / 2 - mw / 2, MENU_ROW.y - 3, mw); text(mm, VW / 2, MENU_ROW.y, 1, '#ffe2a8', 'center');
-    if (!G.tutorial) text('Continue picks up at the start of this level', VW / 2, MENU_ROW.y + 14, 1, MEM.dim, 'center');
+    for (let i = 0; i < SENS.length; i++) { ctx.fillStyle = i <= sensI ? '#9ff4dc' : '#2c4a46'; ctx.fillRect(VW / 2 - 28 + i * 12, ry - 2, 8, 6); }
+    text('Fling power', VW / 2, ry - 16, 1, MEM.text, 'center');
+    const row = (s, y, col) => { const w = textWidth(s) + 14; pill(VW / 2 - w / 2, y - 3, w); text(s, VW / 2, y, 1, col, 'center'); };
+    row(G.touch ? 'Main menu' : 'Q  main menu', MENU_ROW.y, '#ffe2a8');
+    row((G.touch ? '' : 'F  ') + (document.fullscreenElement ? 'exit fullscreen' : 'fullscreen'), FULL_ROW.y, MEM.text);
+    text(AU.muted ? 'M  sound off' : 'M  sound on', VW / 2, 268, 1, MEM.dim, 'center');
     if (!G.touch) drawControls();
   }
 }
+function toggleFull() {
+  try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { }); } catch (e) { }
+}
 function drawControls() {
-  const rows = [['A / D', 'roll'], ['Space', 'hop'], ['Drag', 'fling (mid-air too)'], ['F, arrows', 'aim fling by keys'], ['Click / E', 'toxin'], ['Q', 'ask the hooded one'], ['R', 'back to last spot'], ['M', 'sound']];
-  if (G.run && G.run.segs && G.run.segs.length) rows.push(['Z X C V', 'segments']);
-  if (apothecaryHere()) rows.push(['T', 'apothecary']);
-  const x = 6, y = 150, h = 20 + rows.length * 12;
-  membrane(x, y, 188, h, 12, { dots: 6 });
-  text('Controls', x + 94, y + 6, 1, '#9ff4dc', 'center');
-  rows.forEach(([k, v], i) => { text(k, x + 10, y + 20 + i * 12, 1, '#ffe2a8', 'left'); text(v, x + 66, y + 20 + i * 12, 1, MEM.text, 'left'); });
+  const rows = [['A / D', 'roll'], ['Space', 'hop'], ['Drag', 'fling'], ['Click', 'toxin'], ['R', 'restart']];
+  if (G.run && G.run.segs && G.run.segs.length) rows.push(['Z X C V', 'moves']);
+  if (apothecaryHere()) rows.push(['T', 'shop']);
+  const x = 20, y = 140, h = 22 + rows.length * 13;
+  membrane(x, y, 118, h, 12, { dots: 4 });
+  rows.forEach(([k, v], i) => { text(k, x + 12, y + 10 + i * 13, 1, '#ffe2a8', 'left'); text(v, x + 66, y + 10 + i * 13, 1, MEM.text, 'left'); });
 }
 function drawCine(t) {
   const want = G.cine ? 1 : 0; G.cineK = (G.cineK || 0) + (want - (G.cineK || 0)) * Math.min(1, 0.08);
