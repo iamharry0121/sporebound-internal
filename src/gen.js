@@ -506,6 +506,50 @@ function makeGenWorld(n, mods, seedOverride) {
     start: { x: L.spawn.x, y: L.spawn.y }, goal: { x: L.artifact.x, y: L.artifact.y, tx: L.artifact.tx, ty: L.artifact.ty }, goalR: 15, apothecary: L.apothecary || null,
     time: 0, mirror: false, mods: Object.assign({}, SB.DEFAULT_MODS, mods || {}), loaded: new Set() };
 }
+/* ---------- the Burrow: a hand-made tutorial cave, one station per mechanic ---------- */
+const BURROW_FLOOR = [[0, 12, 16], [12, 13, 15], [13, 22, 16], [22, 35, 12], [35, 48, 6], [48, 63, 16], [63, 70, 18], [70, 86, 16], [86, 100, 14], [100, 104, 16]];
+const BURROW_SIGNS = [
+  [9, 'A / D roll   Space hop'], [17, 'Pull back, let go: fling'], [29, 'You can fling once more in mid-air'], [41, 'Drop down'],
+  [53, 'Click or E: toxin'], [64, 'Water drains DNA'], [71, 'Fireflies give DNA'], [78, 'Q: ask for directions'], [93, 'Step into the light'],
+];
+function makeBurrow() {
+  const floorAt = x => { for (const [a, b, h] of BURROW_FLOOR) if (x >= a && x < b) return h; return -99; };
+  function structural(x, y) {
+    if (x < 0 || x >= 104 || y <= 1) return '#';
+    if (x >= 63 && x < 70 && (y === 16 || y === 17)) return '~';
+    return y >= floorAt(x) ? '#' : '.';
+  }
+  const chunks = new Map();
+  function chunk(cx, cy) {
+    const k = cx + ',' + cy; let c = chunks.get(k);
+    if (c) return c;
+    const t = new Array(CH * CH);
+    for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) t[j * CH + i] = structural(cx * CH + i, cy * CH + j);
+    c = { cx, cy, t, flies: [], caps: [], deco: [], enemies: [] };
+    chunks.set(k, c);
+    const inC = (x, y) => Math.floor(x / CH) === cx && Math.floor(y / CH) === cy;
+    for (const fx of [64, 66, 68, 72]) if (inC(fx, 13)) c.flies.push({ x: fx * TS + 8, y: 13 * TS + 4, got: false, id: 'tut:f' + fx });
+    if (inC(56, 15)) c.enemies.push({ type: 'shroom', x: 56 * TS + 8, y: 15 * TS + 8, id: 'tut:shroom' });
+    return c;
+  }
+  function tileAt(x, y) { const cx = Math.floor(x / CH), cy = Math.floor(y / CH); return chunk(cx, cy).t[(y - cy * CH) * CH + (x - cx * CH)]; }
+  return {
+    n: 'burrow', seed: 77, tutorial: true, info: { name: 'The Burrow', artifact: ['The Way Out', 'Ready or not, the dark is waiting.', '#a4fff5'] },
+    tileAt, chunk, chunks, CH, floorAt,
+    signs: BURROW_SIGNS.map(([x, s], i) => ({ x: x * TS + 8, y: (floorAt(x) - (i % 2 ? 4 : 3)) * TS, s })),
+    spawn: { x: 3 * TS + 8, y: 16 * TS - SB.PHYS.R },
+    artifact: { x: 95 * TS + 8, y: 14 * TS - 26, tx: 95, ty: 13 },
+    apothecary: { x: 84 * TS + 8, y: 16 * TS },
+    path: [[3, 15], [95, 13]],
+  };
+}
+function makeBurrowWorld(mods) {
+  const L = makeBurrow();
+  return { L, hi: -1, infinite: true, tileFn: L.tileAt, tiles: null, pads: [], caps: [], posts: [], swings: [], flies: [],
+    start: { x: L.spawn.x, y: L.spawn.y }, goal: { x: L.artifact.x, y: L.artifact.y, tx: L.artifact.tx, ty: L.artifact.ty }, goalR: 18,
+    apothecary: L.apothecary, signs: L.signs, tutorial: true,
+    time: 0, mirror: false, mods: Object.assign({}, SB.DEFAULT_MODS, mods || {}), loaded: new Set() };
+}
 /* bring chunks around a point into the world (fireflies, big caps) */
 function loadAround(w, x, y, radiusChunks) {
   const cx0 = Math.floor(x / TS / CH), cy0 = Math.floor(y / TS / CH);
@@ -518,6 +562,6 @@ function loadAround(w, x, y, radiusChunks) {
     for (const e of c.enemies) (w.spawnQ = w.spawnQ || []).push(e);
   }
 }
-root.GEN = { makeGardenWorld, makeGenWorld, loadAround, makeLevel, levelInfo, ARTIFACTS, STORY_LEVELS: STORY_MAP.length, STORY_MAP, CH, hash2, mulberry32 };
+root.GEN = { makeGardenWorld, makeBurrowWorld, makeGenWorld, loadAround, makeLevel, levelInfo, ARTIFACTS, STORY_LEVELS: STORY_MAP.length, STORY_MAP, CH, hash2, mulberry32 };
 if (typeof module !== 'undefined') module.exports = root.GEN;
 })(typeof window !== 'undefined' ? window : globalThis);
