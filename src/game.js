@@ -134,7 +134,7 @@ function pixelText(s, x, y, sc, color, align, shadow) {
 // audio
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
 const SFX = {
-  shoot: ['fling', p => ({ gain: 0.25 + p * 0.2, rate: 0.92 + p * 0.16 })], hit: [['land_1', 'land_2', 'land_3'], (k, v) => ({ gain: Math.min(0.4, 0.08 + v / 900) })],
+  shoot: ['fling', p => ({ gain: 0.42 + p * 0.2, rate: 0.92 + p * 0.16 })], hit: [['land_1', 'land_2', 'land_3'], (k, v) => ({ gain: Math.min(0.4, 0.08 + v / 900) })],
   pad: ['boing', c => ({ gain: 0.3, rate: 1 + Math.min(8, c) * 0.06 })], cap: ['boing', { gain: 0.3, rate: 0.9 }], splash: ['splash', { gain: 0.35 }],
   holed: ['holed', { gain: 0.4 }], dnaLoss: ['dna_loss', { gain: 0.3 }], reveal: ['reveal', { gain: 0.4 }], mutate: ['mutate', { gain: 0.35 }],
   reborn: ['reborn', { gain: 0.4 }], hop: ['hop', { gain: 0.25 }], murmur: ['murmur', { gain: 0.15 }], pop: ['pop', { gain: 0.35 }],

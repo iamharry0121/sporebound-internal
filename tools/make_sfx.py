@@ -196,12 +196,15 @@ def hop():   # a springy little "pip"
 def tick():   # aim notch: a tiny wooden click
     return wood(1800, 0.03, 60)
 
-@snd('fling')
-def fling():   # a rubber band let go, and the air it tears
-    twang = pluck(118, 0.35, 0.7, 1) * env(0.35, 0.001, 5)
-    snap = filt(noise(0.015), 'band', [1500, 6000]) * env(0.015, 0.0005, 4)
-    air = filt(noise(0.25), 'band', [500, 2400]) * line(0.25, (0, 0), (0.03, 1), (0.25, 0)) * 0.45
-    return room(mix(snap, twang * 0.9, at(air, 0.01)), 0.1)
+@snd('fling', 0.95)
+def fling():   # a big cartoon cork: pop, bloop up, puff
+    def cork(f0, d, rise, g=1.0):
+        t = T(d); f = f0 * (1 + rise * (t / d) ** 0.7)
+        ph = 2 * np.pi * np.cumsum(f) / SR
+        return (np.sin(ph) + 0.25 * np.sin(2 * ph)) * np.exp(-t / (d * 0.35)) * np.minimum(1, t / 0.0015) * g
+    click = filt(noise(0.006), 'high', 2500) * env(0.006, 0.0003, 3) * 0.5
+    puff = filt(noise(0.16), 'band', [700, 3000]) * line(0.16, (0, 0), (0.008, 1), (0.16, 0)) ** 2 * 0.4
+    return room(drive(mix(click, cork(330, 0.12, 2.6), at(cork(700, 0.06, 1.2, 0.3), 0.03), at(puff, 0.006)), 1.6), 0.14)
 
 @snd('boing')
 def boing():   # bouncing off a big cap: a deep hollow drum
@@ -402,7 +405,7 @@ def nice():   # tutorial: you landed a fling
     return room(mix(wood(784, 0.3, 8) * 0.5, at(wood(1175, 0.35, 8) * 0.5, 0.08)), 0.25)
 
 # ---------------------------------------------------------------- write them out
-KEEP = {'roar'}
+KEEP = {'roar', 'fling'}
 def main():
     os.makedirs(OUT, exist_ok=True); os.makedirs(WAV, exist_ok=True)
     from scipy.io import wavfile
