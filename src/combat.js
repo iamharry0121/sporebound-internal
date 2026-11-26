@@ -1072,13 +1072,16 @@ window.makeCombat = function (A) {
     }
   }
   /* the aiming reticle at the mouse (world coordinates), with the blast recharge as a ring */
-  function drawReticle(c, x, y, t) {
-    const ready = S.cd <= 0, col = ready ? '#d8ff9a' : '#7f9a6a';
-    c.globalAlpha = 0.85;
-    for (const [dx, dy] of [[-4, 0], [-3, 0], [3, 0], [4, 0], [0, -4], [0, -3], [0, 3], [0, 4]]) px(c, x + dx, y + dy, col);
-    px(c, x, y, col);
-    if (!ready) { const k = 1 - S.cd / G.run.toxCd; for (let i = 0; i < 12 * k; i++) { const a = -Math.PI / 2 + i / 12 * Math.PI * 2; px(c, x + Math.cos(a) * 6, y + Math.sin(a) * 6, '#b6ff5a'); } }
-    c.globalAlpha = 1;
+  function drawReticle(c, x, y, t, aiming) {
+    x = Math.round(x); y = Math.round(y);
+    const ready = S.cd <= 0, col = aiming ? '#fff6e0' : ready ? '#eaff8a' : '#9fb88a';
+    const arms = []; for (let d = 3; d <= 7; d++) arms.push([-d, 0], [d, 0], [0, -d], [0, d]);
+    c.globalAlpha = 0.9; c.fillStyle = '#1a1424';                     // dark outline so it reads on any background
+    for (const [dx, dy] of arms.concat([[0, 0]])) c.fillRect(x + dx - 1, y + dy - 1, 3, 3);
+    c.globalAlpha = 1; c.fillStyle = col;
+    for (const [dx, dy] of arms) c.fillRect(x + dx, y + dy, 1, 1);
+    c.fillRect(x, y, 1, 1);
+    if (!ready && !aiming) { const k = 1 - S.cd / G.run.toxCd; for (let i = 0; i < 16 * k; i++) { const a = -Math.PI / 2 + i / 16 * Math.PI * 2; px(c, x + Math.cos(a) * 10, y + Math.sin(a) * 10, '#b6ff5a'); } }
   }
 
   const elderActive = () => !!S.elder && S.elder.state !== 'sated';

@@ -819,6 +819,7 @@ screen.addEventListener('pointerdown', e => {
   if (G.paused) {
     if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.l) < 14) { setSens(-1); return; }
     if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.r) < 14) { setSens(1); return; }
+    if (Math.abs(p.y - MENU_ROW.y - 4) < 9 && Math.abs(p.x - VW / 2) < 70) { toMenu(); return; }
     G.paused = false; return;
   }
   if (G.phase === 'cleared') { if (G.phaseT > 1.2) nextLevel(); return; }
@@ -893,6 +894,7 @@ window.addEventListener('keydown', e => {
   if (G.paused) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') setSens(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') setSens(1);
+    else if (e.code === 'KeyQ') toMenu();
     else if (go) G.paused = false;
     return;
   }
@@ -926,7 +928,8 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; i
 const SENS = [0.6, 0.8, 1, 1.25, 1.6];
 let sensI = (() => { try { const v = +localStorage.getItem('sporebound_sens'); return v >= 0 && v < SENS.length && localStorage.getItem('sporebound_sens') !== null ? v : 2; } catch (e) { return 2; } })();
 function setSens(d) { sensI = Math.max(0, Math.min(SENS.length - 1, sensI + d)); try { localStorage.setItem('sporebound_sens', String(sensI)); } catch (e) { } AU.tick(); }
-const SENS_ROW = { y: 214, l: VW / 2 - 70, r: VW / 2 + 70 };
+const SENS_ROW = { y: 214, l: VW / 2 - 70, r: VW / 2 + 70 }, MENU_ROW = { y: 238 };
+function toMenu() { G.paused = false; G.shop = null; G.aim = null; G.kbAim.on = false; G.oracle = null; G.state = 'title'; G.menu = 0; AU.ui(); }
 function aimVector() {
   const a = G.aim, dx = a.sx - a.x, dy = a.sy - a.y, d = Math.hypot(dx, dy);
   const p = Math.min(1, d / (110 / SENS[sensI]));
@@ -2033,7 +2036,7 @@ function renderPlay(t, dt) {
   if (G.phase === 'play' && (G.aim || G.kbAim.on)) drawAim(t);
   drawTutorial(t, dt);
   drawGuide(t, dt);
-  if (G.phase === 'play' && G.mouse && !G.touch && !G.aim) CB.drawReticle(ctx, G.mouse.x + cx, G.mouse.y + cy, t);
+  if (G.phase === 'play' && G.mouse && !G.touch && !G.shop) CB.drawReticle(ctx, G.mouse.x + cx, G.mouse.y + cy, t, !!G.aim);
   drawFX(dt);
   drawParticles(dt);
   if (!G.paused) VX.updateSparks(dt);
@@ -2090,7 +2093,7 @@ function renderPlay(t, dt) {
     text(G.tutorial ? 'Tutorial complete' : `Artifact ${G.level + 1} of ${LEVELS}`, VW / 2, 120, 1, MEM.dim, 'center');
     text(A[0], VW / 2, 136, 3, A[2], 'center');
     text(`"${A[1]}"`, VW / 2, 176, 1, MEM.text, 'center');
-    if (G.tutorial) text('Nothing from the Burrow carries over. Good luck.', VW / 2, 194, 1, '#9ff4ff', 'center'); else text(G.roomSpores ? `${G.roomSpores} spore${G.roomSpores === 1 ? '' : 's'} left behind here  -  ${fmtTime(G.roomT)}` : `Not a single fall  -  ${fmtTime(G.roomT)}`, VW / 2, 194, 1, '#9ff4ff', 'center');
+    if (G.tutorial) text('Nothing from the Burrow carries over. Good luck.', VW / 2, 194, 1, '#9ff4ff', 'center'); else text(G.roomSpores ? `Fell ${G.roomSpores} time${G.roomSpores === 1 ? '' : 's'} (each fall grows in the garden)  -  ${fmtTime(G.roomT)}` : `Not a single fall  -  ${fmtTime(G.roomT)}`, VW / 2, 194, 1, '#9ff4ff', 'center');
     if (G.phaseT > 1.2) { ctx.globalAlpha = k * (0.5 + 0.5 * Math.sin(t * 4)); text(G.touch ? 'Tap to continue' : 'Space or click to continue', VW / 2, 214, 1, MEM.dim, 'center'); }
     ctx.globalAlpha = 1;
   }
@@ -2098,7 +2101,7 @@ function renderPlay(t, dt) {
   if (G.shop) renderShop(t);
   if (G.paused) {
     ctx.fillStyle = 'rgba(6,16,18,0.6)'; ctx.fillRect(0, 0, VW, VH);
-    membrane(VW / 2 - 120, 150, 240, 96, 14, { dots: 10 });
+    membrane(VW / 2 - 120, 150, 240, 118, 14, { dots: 10 });
     text('Paused', VW / 2, 160, 2, '#9ff4dc', 'center');
     text(G.touch ? 'Tap to keep going' : 'Esc, P, Space or click to keep going', VW / 2, 188, 1, MEM.text, 'center');
     text(AU.muted ? 'M: sound is off' : 'M: sound is on', VW / 2, 200, 1, MEM.dim, 'center');
@@ -2107,6 +2110,9 @@ function renderPlay(t, dt) {
     text('<', SENS_ROW.l, ry - 4, 1, sensI > 0 ? '#9ff4dc' : MEM.dim, 'center'); text('>', SENS_ROW.r, ry - 4, 1, sensI < SENS.length - 1 ? '#9ff4dc' : MEM.dim, 'center');
     for (let i = 0; i < SENS.length; i++) { ctx.fillStyle = i <= sensI ? '#9ff4dc' : '#2c4a46'; ctx.fillRect(VW / 2 - 30 + i * 12, ry - 2, 8, 6); }
     text(G.touch ? 'Fling sensitivity' : 'Fling sensitivity  (A / D)', VW / 2, ry + 10, 1, MEM.dim, 'center');
+    const mm = G.touch ? 'Tap here for the main menu' : 'Q: main menu', mw = textWidth(mm) + 14;
+    pill(VW / 2 - mw / 2, MENU_ROW.y - 3, mw); text(mm, VW / 2, MENU_ROW.y, 1, '#ffe2a8', 'center');
+    if (!G.tutorial) text('Continue picks up at the start of this level', VW / 2, MENU_ROW.y + 14, 1, MEM.dim, 'center');
   }
 }
 
@@ -2164,7 +2170,7 @@ function renderEnd(t, dt) {
   }
   ctx.globalAlpha = 1;
   membrane(VW / 2 - 200, 104, 400, 70, 16, { dots: 16 });
-  const rows = [['Time', fmtTime(G.time) + (G.best && Math.abs(G.best.time - G.time) < 0.01 ? '  (best!)' : '')], ['Artifacts', `${G.artifacts.length} / ${LEVELS}`], ['Spores left behind', String(R.spores)], ['Reborn  -  fireflies  -  rivals dissolved', `${R.drafts}  -  ${G.flies}  -  ${G.kills || 0}`]];
+  const rows = [['Time', fmtTime(G.time) + (G.best && Math.abs(G.best.time - G.time) < 0.01 ? '  (best!)' : '')], ['Artifacts', `${G.artifacts.length} / ${LEVELS}`], ['Falls', String(R.spores)], ['Reborn  -  fireflies  -  rivals dissolved', `${R.drafts}  -  ${G.flies}  -  ${G.kills || 0}`]];
   rows.forEach(([a, b], i) => { ctx.globalAlpha = Math.max(0, Math.min(1, (G.endT - 1.6 - i * 0.3) * 2)); text(a, VW / 2 - 180, 113 + i * 14, 1, MEM.dim); text(b, VW / 2 + 180, 113 + i * 14, 1, MEM.text, 'right'); });
   ctx.globalAlpha = Math.max(0, Math.min(1, (G.endT - 3) * 2));
   if (R.order.length) {
@@ -2197,7 +2203,7 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now; T += dt;
   resize();
   if (G.state === 'load' && ready()) G.state = 'title';
-  const cur = G.state === 'play' && G.phase === 'play' && !G.touch ? 'none' : '';
+  const cur = G.state === 'play' && G.phase === 'play' && !G.touch && !G.shop && !G.paused ? 'none' : '';
   if (screen.style.cursor !== cur) screen.style.cursor = cur;   // the toxin reticle replaces the cursor in play
   const airAim = G.state === 'play' && G.phase === 'play' && (G.aim || G.kbAim.on) && G.ball && !grounded();
   G.ts += ((airAim ? 0.3 : 1) - G.ts) * Math.min(1, dt * 14);
