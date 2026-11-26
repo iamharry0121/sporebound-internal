@@ -287,6 +287,7 @@ function makeLevel(n, seedOverride) {
      on the last), so you always meet them. Level 1 introduces the shroomling, level 2 the driftcap,
      level 3 the burrowcap. */
   const ambush = new Map();
+  let apothecary = null;
   {
     const want = 3 + Math.round(prog * 8), pts2 = [];
     let total = 0; for (const s of segs) total += Math.hypot(s.x1 - s.x0, s.y1 - s.y0);
@@ -309,6 +310,17 @@ function makeLevel(n, seedOverride) {
       const type = intro && i === 0 ? intro : n === 0 ? 'shroom' : hh < 0.42 ? 'shroom' : hh < 0.72 || n < 2 ? 'drift' : 'worm';
       const hb = hash2(found[0], found[1], seed + 57);       // later levels swap some guards for the newer rivals
       ambush.set(found[0] + ',' + found[1], i === 0 && intro ? type : n >= 2 && hb < 0.2 ? 'bloater' : n >= 5 && hb < 0.38 ? 'mite' : type);
+    }
+    // the apothecary sets up somewhere along the middle of the route, away from the guards
+    for (const [far, gap] of [[10, 9], [6, 5], [4, 3]]) for (const f of [0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74]) {
+      if (apothecary) break;
+      const [px, py] = pointAt(total * f);
+      for (let r = 0; r <= 18 && !apothecary; r++) for (const sx of [1, -1]) {
+        const x = Math.round(px + sx * r);
+        for (let y = Math.round(py) - 8; y <= Math.round(py) + 12 && !apothecary; y++)
+          if (okSurf(x, y) && Math.hypot(x, y) > far && Math.hypot(x - ax, y - ay) > far && pts2.every(([qx, qy]) => Math.hypot(qx - x, qy - y) > gap)) apothecary = [x, y];
+        if (apothecary) break;
+      }
     }
   }
   /* ---------- scenery placement ----------
@@ -420,6 +432,7 @@ function makeLevel(n, seedOverride) {
     n, seed, info: levelInfo(n), tileAt, chunk, chunks, CH,
     spawn: { x: 8, y: 1 * TS - SB.PHYS.R },
     artifact: { x: ax * TS + 8, y: (ay + 2) * TS - 14, tx: ax, ty: ay },
+    apothecary: apothecary && { x: apothecary[0] * TS + 8, y: apothecary[1] * TS },
     path: pts,
   };
 }
@@ -490,7 +503,7 @@ function makeGenWorld(n, mods, seedOverride) {
   const L = makeLevel(seedOverride != null ? n : (STORY_MAP[n] ?? n), seedOverride);
   L.story = n;
   return { L, hi: -1, infinite: true, tileFn: L.tileAt, tiles: null, pads: [], caps: [], posts: [], swings: [], flies: [],
-    start: { x: L.spawn.x, y: L.spawn.y }, goal: { x: L.artifact.x, y: L.artifact.y, tx: L.artifact.tx, ty: L.artifact.ty }, goalR: 15,
+    start: { x: L.spawn.x, y: L.spawn.y }, goal: { x: L.artifact.x, y: L.artifact.y, tx: L.artifact.tx, ty: L.artifact.ty }, goalR: 15, apothecary: L.apothecary || null,
     time: 0, mirror: false, mods: Object.assign({}, SB.DEFAULT_MODS, mods || {}), loaded: new Set() };
 }
 /* bring chunks around a point into the world (fireflies, big caps) */

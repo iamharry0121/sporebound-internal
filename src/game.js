@@ -587,8 +587,149 @@ try { G.best = JSON.parse(localStorage.getItem('sporebound_story_best') || 'null
 const MUT = Object.fromEntries(MUTATIONS.map(m => [m.id, m]));
 VX.bind(G);
 /* the Elder ate everything: same run, same progress, but no mutations and a fresh body */
+/* apothecary segments: moves bought with DNA, used with Z X C V */
+const SEG_RARITY = [{ name: 'Common', col: '#9fe08a', price: 25, w: 0.55 }, { name: 'Rare', col: '#6ab8ff', price: 45, w: 0.33 }, { name: 'Anomalous', col: '#d08aff', price: 70, w: 0.12 }];
+const SEG_KEYS = ['KeyZ', 'KeyX', 'KeyC', 'KeyV'];
+const SEGMENTS = [
+  { id: 'dash', name: 'Spore Dash', r: 0, cd: 2.2, icon: 'arrow', desc: 'Burst toward your cursor.' },
+  { id: 'nova', name: 'Toxin Nova', r: 0, cd: 6, icon: 'drop', desc: 'A ring of toxin hits every rival around you.' },
+  { id: 'anchor', name: 'Root Anchor', r: 1, cd: 5, icon: 'shield', desc: 'Stop dead in mid-air and get a fresh fling.' },
+  { id: 'cloud', name: 'Spore Cloud', r: 1, cd: 8, icon: 'helix', desc: 'Leave a toxic cloud that keeps stinging.' },
+  { id: 'phase', name: 'Phase Bloom', r: 2, cd: 10, icon: 'eye', desc: 'Blink toward your cursor, through walls.' },
+  { id: 'pulse', name: 'Mycelium Pulse', r: 2, cd: 14, icon: 'target', desc: 'Stun every rival nearby for 4 seconds.' },
+];
+const SEG = Object.fromEntries(SEGMENTS.map(s => [s.id, s]));
+function aimDir() {
+  const b = G.ball;
+  if (G.mouse && !G.touch) { const dx = G.mouse.x + G.cam.x - b.x, dy = G.mouse.y + G.cam.y - b.y, L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L, L]; }
+  return [G.facing || 1, 0, 150];
+}
+function freeAt(x, y) { return [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]].every(([ox, oy]) => tileAt(G.w, Math.floor((x + ox) / TS), Math.floor((y + oy) / TS)) !== '#'); }
+const SEG_USE = {
+  dash(b) { const [ux, uy] = aimDir(); b.vx = ux * 360; b.vy = uy * 300 - 40; VX.sparkBurst(b.x, b.y, 10, { angle: Math.atan2(-uy, -ux), spread: 0.8, speed: 160, col: '#9fe08a', life: 0.3 }); AU.shoot(0.8); },
+  nova(b) { CB.nova(b.x, b.y, 72, 2); AU.splash(0.6); },
+  anchor(b) { b.vx = 0; b.vy = 0; G.anchorT = 1; resetAirCharges(); VX.ring(b.x, b.y, 18, { col: '#6ab8ff', speed: 120 }); AU.cap(); },
+  cloud(b) { CB.sporeCloud(b.x, b.y); AU.drain(); },
+  phase(b) {
+    const [ux, uy, L] = aimDir(), max = Math.min(150, L); let x = b.x, y = b.y;
+    for (let d = 4; d <= max; d += 4) if (freeAt(b.x + ux * d, b.y + uy * d)) { x = b.x + ux * d; y = b.y + uy * d; }
+    fx('warp', b.x, b.y, { sc: 0.7 }); b.x = x; b.y = y; b.vx *= 0.3; b.vy = Math.min(0, b.vy) * 0.3; G.iframes = Math.max(G.iframes || 0, 0.4);
+    fx('warp', x, y, { sc: 0.9 }); AU.mutate(2);
+  },
+  pulse(b) { const n = CB.stunAll(b.x, b.y, 260, 4); popup(n ? `${n} stunned` : 'Nothing to stun', b.x, b.y - 22, '#d8c8ff'); AU.reveal(3); },
+};
+function useSegment(i) {
+  const R = G.run, id = R.segs[i]; if (!id || G.phase !== 'play' || G.paused || G.shop) return;
+  if ((R.segCd[id] || 0) > 0) { AU.tick(); return; }
+  R.segCd[id] = SEG[id].cd; SEG_USE[id](G.ball);
+}
+function drawSegSlots(t) {
+  const R = G.run; if (!R || !R.segs.length) return;
+  for (let i = 0; i < 4; i++) {
+    const x = VW - 112 + i * 26, y = VH - 40, id = R.segs[i];
+    ctx.fillStyle = 'rgba(16,12,24,0.75)'; ctx.fillRect(x, y, 22, 22);
+    ctx.fillStyle = id ? SEG_RARITY[SEG[id].r].col : '#3a3050'; ctx.fillRect(x, y, 22, 1); ctx.fillRect(x, y + 21, 22, 1); ctx.fillRect(x, y, 1, 22); ctx.fillRect(x + 21, y, 1, 22);
+    if (id) {
+      const s = SEG[id], cd = R.segCd[id] || 0;
+      drawIcon(ctx, s.icon, x + 5, y + 5, 1, SEG_RARITY[s.r].col);
+      if (cd > 0) { const k = cd / s.cd; ctx.fillStyle = 'rgba(10,8,16,0.7)'; ctx.fillRect(x + 1, y + 1, 20, Math.round(20 * k)); }
+    }
+    text('ZXCV'[i], x + 11, y + 24, 1, id ? MEM.text : MEM.dim, 'center');
+  }
+}
+/* the wandering apothecary: one per level, trades DNA for segments */
+const APO = ['......kkkkkk......', '....kkcccccckk....', '...kcCCsCCCsCck...', '..kcCCCCCCCCCCck..', '..kkcccccccccckk..', '.....kffffffk.....', '.....kfeffefk.....', '.....kffffffk.....', '....krrrrrrrrk....', '...krRrrrrrrRrk...', '...krRrbbbbrRrk...', '...krrrvbbvrrrk...', '...krrrrrrrrrrk...', '...krrrrrrrrrrk...', '....krrrrrrrrk....', '....kkkk..kkkk....'];
+const APO_PAL = { k: '#1a1424', c: '#7a4fb0', C: '#c79cff', s: '#f0d4ff', f: '#2a2236', e: '#ffe2a8', r: '#3f3550', R: '#5a4d70', b: '#a8805a', v: '#8ff0c0' };
+function apothecaryHere() { const a = G.w && G.w.apothecary; return a && !G.w.garden && !(G.level === 0 && !G.run.elderDone) ? a : null; }
+function nearApothecary() { const a = apothecaryHere(); return a && G.ball && Math.hypot(G.ball.x - a.x, G.ball.y - (a.y - 10)) < 36 ? a : null; }
+function drawApothecary(t) {
+  const a = apothecaryHere(); if (!a) return;
+  const bob = Math.round(Math.sin(t * 1.6) * 0.6), x0 = Math.round(a.x - 9), y0 = Math.round(a.y - APO.length + bob);
+  APO.forEach((row, j) => { for (let i = 0; i < row.length; i++) { const ch = row[i]; if (ch !== '.') { ctx.fillStyle = APO_PAL[ch]; ctx.fillRect(x0 + i, y0 + j, 1, 1); } } });
+  // staff and a swinging lantern
+  ctx.fillStyle = '#6a4a32'; ctx.fillRect(x0 + 17, y0 + 3, 1, APO.length - 3);
+  const sw = Math.sin(t * 2.2) * 1.5, lx = Math.round(x0 + 18 + sw), ly = y0 + 5;
+  ctx.fillStyle = '#1a1424'; ctx.fillRect(lx - 1, ly, 4, 5); ctx.fillStyle = '#ffb35c'; ctx.fillRect(lx, ly + 1, 2, 3); ctx.fillStyle = '#fff2c0'; ctx.fillRect(lx, ly + 2, 1, 1);
+  if (nearApothecary() && G.phase === 'play' && !G.shop) {
+    const s = CB.elderActive() ? 'Not now. Run.' : G.touch ? 'Tap him to trade' : 'T: trade';
+    const w = textWidth(s) + 12; pill(Math.round(a.x - w / 2), y0 - 20, w); text(s, a.x, y0 - 17, 1, MEM.text, 'center');
+  }
+}
+function openShop() {
+  if (!nearApothecary() || CB.elderActive() || G.shop) return;
+  const R = G.run;
+  if (!G.w.offers) {                                   // three offers per apothecary, rolled once
+    const pool = SEGMENTS.filter(s => !R.segs.includes(s.id)), out = [];
+    while (out.length < 3 && pool.length) {
+      const ws = pool.map(s => SEG_RARITY[s.r].w); let x = Math.random() * ws.reduce((p, q) => p + q, 0), i = 0;
+      while (x > ws[i]) { x -= ws[i]; i++; }
+      out.push(pool.splice(Math.min(i, pool.length - 1), 1)[0].id);
+    }
+    G.w.offers = out;
+  }
+  G.shop = { t: 0, sel: 0, msg: '' }; G.aim = null; G.kbAim.on = false; AU.ui();
+}
+function buySeg(i) {
+  const S = G.shop, R = G.run, id = G.w.offers[i]; if (!S || !id) return;
+  const seg = SEG[id], price = SEG_RARITY[seg.r].price;
+  if (R.segs.includes(id)) { S.msg = 'You already carry that one.'; AU.tick(); return; }
+  if (R.segs.length >= 4) { S.msg = 'All four slots are full.'; AU.tick(); return; }
+  if (R.dna <= price) { S.msg = `You need more than ${price} DNA.`; AU.tick(); return; }
+  R.dnaLag = Math.max(R.dnaLag, R.dnaShown); R.dna -= price; R.segs.push(id); R.segCd[id] = 0;
+  S.msg = `${seg.name} is yours. Press ${'ZXCV'[R.segs.length - 1]}.`; AU.mutate(seg.r + 1);
+}
+const SHOP_CARD = i => ({ x: VW / 2 - 195 + i * 134, y: 128, w: 122, h: 128 });
+function shopHit(p) { for (let i = 0; i < 3; i++) { const c = SHOP_CARD(i); if (p.x >= c.x && p.x <= c.x + c.w && p.y >= c.y && p.y <= c.y + c.h) return i; } return -1; }
+function renderShop(t) {
+  const S = G.shop, R = G.run; S.t += 1 / 60;
+  ctx.fillStyle = 'rgba(8,6,14,0.72)'; ctx.fillRect(0, 0, VW, VH);
+  membrane(VW / 2 - 215, 66, 430, 258, 14, { dots: 10 });
+  text('The Apothecary', VW / 2, 76, 2, '#c79cff', 'center');
+  text('Trade DNA for segments. Spent DNA is health you lose.', VW / 2, 102, 1, MEM.dim, 'center');
+  text(`Your DNA: ${Math.round(R.dna)} / ${R.dnaMax}`, VW / 2, 114, 1, '#d8ffd0', 'center');
+  G.w.offers.forEach((id, i) => {
+    const s = SEG[id], c = SHOP_CARD(i), rr = SEG_RARITY[s.r], own = R.segs.includes(id), can = !own && R.segs.length < 4 && R.dna > rr.price;
+    ctx.fillStyle = i === S.sel ? 'rgba(60,46,90,0.9)' : 'rgba(30,24,44,0.9)'; ctx.fillRect(c.x, c.y, c.w, c.h);
+    ctx.fillStyle = rr.col; ctx.fillRect(c.x, c.y, c.w, 2); if (i === S.sel) { ctx.fillRect(c.x, c.y + c.h - 1, c.w, 1); ctx.fillRect(c.x, c.y, 1, c.h); ctx.fillRect(c.x + c.w - 1, c.y, 1, c.h); }
+    drawIcon(ctx, s.icon, c.x + c.w / 2 - 12, c.y + 10, 2, rr.col);
+    text(s.name, c.x + c.w / 2, c.y + 40, 1, '#fff6e0', 'center');
+    text(rr.name, c.x + c.w / 2, c.y + 52, 1, rr.col, 'center');
+    wrapText(s.desc, c.w - 12).forEach((ln, k) => text(ln, c.x + c.w / 2, c.y + 68 + k * 11, 1, MEM.text, 'center'));
+    text(own ? 'owned' : `${rr.price} DNA`, c.x + c.w / 2, c.y + c.h - 16, 1, own ? MEM.dim : can ? '#ffe2a8' : '#ff8a6a', 'center');
+    text(String(i + 1), c.x + 6, c.y + 6, 1, MEM.dim);
+  });
+  if (S.msg) text(S.msg, VW / 2, 266, 1, '#ffe2a8', 'center');
+  text(G.touch ? 'Tap a segment to buy  -  tap outside to leave' : '1 / 2 / 3 or click to buy  -  T or Esc to leave', VW / 2, 300, 1, MEM.dim, 'center');
+}
+/* high-grade mutations and segments show up on Puff */
+const PUFF_MODS = [
+  { id: 'phase', seg: true, slot: 'eye' }, { id: 'pulse', seg: true, slot: 'top' }, { id: 'homing', slot: 'aura' }, { id: 'undertow', slot: 'back' },
+  { id: 'anchor', seg: true, slot: 'feet' }, { id: 'cloud', seg: true, slot: 'aura' }, { id: 'wing', slot: 'back' }, { id: 'hydro', slot: 'aura' },
+  { id: 'truesight', slot: 'eye' }, { id: 'devour', slot: 'top' },
+];
+function puffMods() {
+  const R = G.run, used = {}, out = []; if (!R) return out;
+  for (const m of PUFF_MODS) if (!used[m.slot] && (m.seg ? R.segs.includes(m.id) : R.owned[m.id])) { used[m.slot] = 1; out.push(m.id); }
+  return out;
+}
+function drawPuffMods(b, t, top) {
+  const x = Math.round(b.x), y = Math.round(b.y), P = (px, py, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(px), Math.round(py), 1, 1); };
+  for (const id of puffMods()) {
+    if (id === 'wing') { const f = Math.sin(t * 9) > 0 ? 1 : 0; for (const s of [-1, 1]) { P(x + s * 7, y - 2 - f, '#1a1424'); P(x + s * 8, y - 3 - f, '#c9a2ff'); P(x + s * 9, y - 3 - f, '#e6d8ff'); P(x + s * 8, y - 2 - f, '#c9a2ff'); P(x + s * 10, y - 4 - f, '#c9a2ff'); } }
+    else if (id === 'undertow') for (const s of [-1, 1]) for (let k = 0; k < 4; k++) P(x + s * (6 + k * 0.6) + Math.sin(t * 4 + k) * 0.8, y + 2 + k, k < 2 ? '#7fc8ff' : '#3f7fb0');
+    else if (id === 'pulse') for (const s of [-1, 1]) { P(x + s * 2, top - 1, '#1a1424'); P(x + s * 3, top - 2, '#1a1424'); P(x + s * 3, top - 3, Math.sin(t * 6) > 0 ? '#ffffff' : '#d08aff'); }
+    else if (id === 'devour') for (const dx of [-3, 0, 3]) { P(x + dx, top - 1, '#a8402f'); P(x + dx, top - 2 + (dx ? 1 : 0), '#ff8a6a'); }
+    else if (id === 'phase') { P(x, top + 2, '#1a1424'); P(x - 1, top + 3, '#1a1424'); P(x + 1, top + 3, '#1a1424'); P(x, top + 3, Math.sin(t * 3) > -0.8 ? '#d08aff' : '#1a1424'); }
+    else if (id === 'truesight') { if (Math.sin(t * 2.3) > 0.2) { P(x + 4, y - 2, '#a4fff5'); P(x + 5, y - 3, '#ffffff'); } }
+    else if (id === 'homing') for (let k = 0; k < 2; k++) { const a = t * 2.4 + k * Math.PI; P(x + Math.cos(a) * 10, y + Math.sin(a) * 6, '#eaff8a'); }
+    else if (id === 'cloud') for (let k = 0; k < 4; k++) { const a = t * 0.8 + k * 1.6; ctx.globalAlpha = 0.6; P(x + Math.cos(a) * (8 + k), y + Math.sin(a * 1.3) * 5 - 1, k % 2 ? '#b6ff5a' : '#e8ffb0'); ctx.globalAlpha = 1; }
+    else if (id === 'hydro') for (let k = 0; k < 3; k++) { const a = -t * 1.8 + k * 2.1; P(x + Math.cos(a) * 9, y + Math.sin(a) * 5, '#7fc8ff'); }
+    else if (id === 'anchor') for (const dx of [-3, 0, 3]) { const L = b.grounded ? 1 : 3; for (let k = 0; k < L; k++) P(x + dx + (k === 2 ? Math.sign(dx) : 0), y + 6 + k, '#8a6a42'); }
+  }
+}
 function stripMutations() {
-  const R = G.run, keep = { spores: R.spores, drafts: R.drafts, pity: R.pity, elderDone: R.elderDone };
+  const R = G.run, keep = { spores: R.spores, drafts: R.drafts, pity: R.pity, elderDone: R.elderDone, segs: R.segs, segCd: R.segCd, dry: R.dry };   // bought segments survive the Elder
+  if (G.ball) burst(G.ball.x, G.ball.y, 18, { color: ['#c9a2ff', '#eaff8a', '#7fc8ff', '#ff8a6a'], speed: 140, life: 0.8, g: 160 });
   G.run = Object.assign(newRun(), keep);
   Object.assign(G.w.mods, G.run.mods);
   popup('You came back with nothing. Grow again.', G.lastSafe.x, G.lastSafe.y - 30, '#c2bba8');
@@ -597,7 +738,7 @@ function newRun() {
   return { dna: 100, dnaMax: 100, dnaShown: 100, dnaLag: 100, splashCost: 1, mods: Object.assign({}, window.SB.DEFAULT_MODS),
     preview: 1, flyHeal: 10, secondWind: false, lure: false, airJumps: 0, airSlings: 1, trueSight: false, undertow: false,
     toxDmg: 1, toxCd: 0.32, thorns: false, devour: false,
-    owned: {}, order: [], drafts: 0, pity: 0, spores: 0 };
+    owned: {}, order: [], drafts: 0, pity: 0, spores: 0, segs: [], segCd: {}, dry: 0 };
 }
 function draftCards(R) {
   const pool = MUTATIONS.filter(m => (R.owned[m.id] || 0) < m.max);
@@ -618,7 +759,7 @@ function startLevel(n) {
   G.ball = makeBall(G.w.start.x, G.w.start.y);
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
-  G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.secondWindUsed = false; G.roomSpores = 0;
+  G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.secondWindUsed = false; G.roomSpores = 0;
   G.oracle = null; G.oracleNext = 3.2; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = n / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
@@ -634,14 +775,14 @@ function continueGame() {
   const S = G.save; if (!S) return newGame();
   G.run = newRun();
   for (const id of S.order) for (let i = 0; i < (S.owned[id] || 0); i++) { MUT[id].apply(G.run); G.run.owned[id] = (G.run.owned[id] || 0) + 1; if (!G.run.order.includes(id)) G.run.order.push(id); }
-  Object.assign(G.run, { dna: S.dna, dnaShown: S.dna, dnaLag: S.dna, spores: S.spores, drafts: S.drafts, pity: S.pity || 0 });
+  Object.assign(G.run, { dna: S.dna, dnaShown: S.dna, dnaLag: S.dna, spores: S.spores, drafts: S.drafts, pity: S.pity || 0, segs: (S.segs || []).filter(id => SEG[id]), dry: S.dry || 0 });
   G.kills = CB.S.kills = S.kills || 0;
   G.time = S.time; G.flies = S.flies; G.artifacts = S.artifacts.slice(); G.draft = null;
   startLevel(S.level);
 }
 function saveProgress() {
   const R = G.run;
-  G.save = { level: G.level, owned: R.owned, order: R.order, dna: R.dna, spores: R.spores, drafts: R.drafts, pity: R.pity, time: G.time, flies: G.flies, kills: G.kills || 0, artifacts: G.artifacts };
+  G.save = { level: G.level, owned: R.owned, order: R.order, dna: R.dna, spores: R.spores, drafts: R.drafts, pity: R.pity, segs: R.segs, dry: R.dry, time: G.time, flies: G.flies, kills: G.kills || 0, artifacts: G.artifacts };
   try { localStorage.setItem('sporebound_story_save', JSON.stringify(G.save)); } catch (e) { }
 }
 /* first-time fling lesson: shows on level 1 until two real flings land */
@@ -682,6 +823,8 @@ screen.addEventListener('pointerdown', e => {
   if (G.phase === 'cleared') { if (G.phaseT > 1.2) nextLevel(); return; }
   if (p.x > VW - 40 && p.y < 22) { AU.setMute(!AU.muted); return; }
   if (G.phase === 'draft') { G.kbDraft = false; pickCard(draftHit(p)); return; }
+  if (G.shop) { const i = shopHit(p); if (i >= 0) { G.shop.sel = i; buySeg(i); } else { G.shop = null; AU.ui(); } return; }
+  if (G.phase === 'play' && nearApothecary()) { const a = nearApothecary(); if (Math.hypot(p.x + G.cam.x - a.x, p.y + G.cam.y - (a.y - 8)) < 16) { openShop(); return; } }
   if (G.touch) for (const k in TBTN) {
     const [bx, by, br] = TBTN[k];
     if ((p.x - bx) ** 2 + (p.y - by) ** 2 < (br + 6) ** 2) {
@@ -745,14 +888,25 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (G.phase === 'cleared') { if (go && G.phaseT > 1.2) nextLevel(); return; }
-  if ((e.code === 'Escape' && !G.kbAim.on) || e.code === 'KeyP') { G.paused = !G.paused; AU.tick(); return; }
+  if (((e.code === 'Escape' && !G.kbAim.on) || e.code === 'KeyP') && !G.shop) { G.paused = !G.paused; AU.tick(); return; }
   if (G.paused) {
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') setSens(-1);
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') setSens(1);
     else if (go) G.paused = false;
     return;
   }
+  if (G.shop) {
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0) buySeg(n);
+    else if (e.code === 'ArrowLeft' || e.code === 'KeyA') G.shop.sel = (G.shop.sel + 2) % 3;
+    else if (e.code === 'ArrowRight' || e.code === 'KeyD') G.shop.sel = (G.shop.sel + 1) % 3;
+    else if (e.code === 'Enter' || e.code === 'Space') buySeg(G.shop.sel);
+    else if (e.code === 'KeyT' || e.code === 'Escape') { G.shop = null; AU.ui(); }
+    return;
+  }
   if (G.phase !== 'play') return;
+  if (e.code === 'KeyT') { openShop(); return; }
+  { const si = SEG_KEYS.indexOf(e.code); if (si >= 0) { useSegment(si); return; } }
   if (e.code === 'KeyQ' && !G.oracle && G.askCd <= 0 && canListen()) { summonOracle(); G.askCd = 6; return; }
   if (G.kbAim.on) {
     if (go) { if (canSling()) { const a = G.kbAim.a * Math.PI / 180, v = G.kbAim.p * vmax(); fling(Math.cos(a) * v, -Math.sin(a) * v, G.kbAim.p); } G.kbAim.on = false; }
@@ -832,6 +986,8 @@ function fixedUpdate(dt) {
   R.dnaShown += (R.dna - R.dnaShown) * Math.min(1, dt * (R.dna > R.dnaShown ? 3 : 10));
   if (R.dnaLag > R.dnaShown) R.dnaLag = Math.max(R.dnaShown, R.dnaLag - 40 * dt); else R.dnaLag = R.dnaShown;
   if (G.phase === 'draft') { if (G.draft) updateDraft(dt); return; }
+  if (G.shop) return;
+  for (const id in R.segCd) if (R.segCd[id] > 0) R.segCd[id] = Math.max(0, R.segCd[id] - dt);
   G.time += dt; G.roomT += dt; if (G.askCd > 0) G.askCd -= dt;
   if (G.w && G.w.garden) gardenUpdate(dt);
   if (G.phase !== 'cleared' || (G.w && G.w.garden)) updateOracle(dt);
@@ -856,6 +1012,7 @@ function fixedUpdate(dt) {
     const wasGround = b.grounded, preVy = b.vy;
     const ev = [];
     b.t = 0; b.ctl = true;
+    if (G.anchorT > 0) { G.anchorT -= dt; if (!b.grounded) { b.vy = -PHYS.G * R.mods.grav * dt; b.vx *= Math.pow(0.02, dt); } }
     const r = stepBall(w, b, dt, ev);
     if (!canSling()) { G.kbAim.on = false; if (G.aim) G.aim = null; }
     if (b.grounded) { resetAirCharges(); if (!wasGround && preVy > 300) { fx('dust', b.x, b.y + 3, { sc: 0.7 }); } }
@@ -898,7 +1055,7 @@ function fixedUpdate(dt) {
     else if (r === 'sink') sink();
   } else if (G.phase === 'dead') {
     CB.updateElder(dt); CB.fxTick(dt);
-    if (G.phaseT > 1.25 + (G.deadHold || 0)) { G.deadHold = 0; if (G.eaten) { G.eaten = false; stripMutations(); respawn(); } else if (R.dna <= 0) openDraft(); else respawn(); }
+    if (G.phaseT > 1.25 + (G.deadHold || 0)) { G.deadHold = 0; if (G.eaten) { G.eaten = false; stripMutations(); respawn(); } else if (R.dna <= 0) deathRoll(); else respawn(); }
   } else if (G.phase === 'cleared') {
     const g = w.goal; b.x += (g.x - b.x) * Math.min(1, dt * 4); b.y += (g.y - b.y) * Math.min(1, dt * 4);
     if (G.phaseT > 3.9 && !G.iris && !G.leaving) { G.leaving = true; VX.iris(-1, G.ball.x - G.cam.x, G.ball.y - G.cam.y, G.w.garden ? 1.4 : 0.7, () => { G.leaving = false; if (G.w.garden) finish(); else nextLevel(); }); }
@@ -925,6 +1082,14 @@ function sink() {
   G.phase = 'dead'; G.phaseT = 0; G.sinkX = b.x; G.sinkY = b.y;
 }
 function die(manual) { if (manual) { G.phase = 'dead'; G.phaseT = 0.45; AU.pop(); } }
+const DRY_ODDS = [0.25, 0.5, 1];
+function deathRoll() {
+  const R = G.run, chance = R.drafts === 0 ? 1 : DRY_ODDS[Math.min(R.dry || 0, 2)];
+  if (Math.random() < chance) { R.dry = 0; openDraft(); return; }
+  R.dry = (R.dry || 0) + 1; R.dna = R.dnaMax; R.dnaLag = R.dnaShown;
+  respawn(); AU.reborn();
+  popup(`No mutation this time. Next death: ${Math.round(DRY_ODDS[Math.min(R.dry, 2)] * 100)}%`, G.ball.x, G.ball.y - 22, '#c2bba8');
+}
 function respawn() {
   G.ball = makeBall(G.lastSafe.x, G.lastSafe.y); resetAirCharges(); G.iframes = 1.6;
   if (G.oracleNext > 1e8) G.oracleNext = G.roomT + 6;
@@ -1122,9 +1287,9 @@ function renderDraft(t) {
   if (D.first) {                                   // the first time: say plainly what just happened and why
     ctx.globalAlpha = out * Math.min(1, Math.max(0, D.t - 0.8) * 2);
     membrane(VW / 2 - 225, 298, 450, 58, 12, { dots: 8 });
-    text('Your DNA ran out, so you died. But you grow back changed.', VW / 2, 306, 1, '#ffe2a8', 'center');
-    text('Every death lets you pick one mutation, and it stays for the whole run.', VW / 2, 320, 1, MEM.text, 'center');
-    text('The water and rivals drain DNA. The Elder can eat your mutations.', VW / 2, 334, 1, MEM.dim, 'center');
+    text('Your DNA ran out, and this time you grew back changed.', VW / 2, 306, 1, '#ffe2a8', 'center');
+    text('Dying is a gamble: sometimes you mutate, and every miss raises the odds.', VW / 2, 320, 1, MEM.text, 'center');
+    text('Fireflies and kills give DNA back. Trade it with the apothecary for moves.', VW / 2, 334, 1, MEM.dim, 'center');
     ctx.globalAlpha = out;
   } else if (R.order.length) {
     const s = 'Mutations: ' + R.order.map(id => MUT[id].name + (R.owned[id] > 1 ? ' x' + R.owned[id] : '')).join(', ');
@@ -1454,6 +1619,8 @@ function drawBall(b, t, alpha = 1) {
     const ph = (t * 0.9 + k * 0.5) % 1;
     ctx.fillStyle = PUFF_SPORES[k]; ctx.fillRect(Math.round(b.x + Math.sin(t * 2 + k * 2) * 1.5), Math.round(top - 1 - ph * 6), 1, 1);
   }
+  ctx.globalAlpha = alpha;
+  if (G.run && G.state === 'play') drawPuffMods(b, t, top);
   ctx.globalAlpha = 1;
 }
 /* how far the aim arc reaches: the whole flight on the first two levels, then shorter and shorter */
@@ -1792,6 +1959,7 @@ function worldLights() {
   for (const l of CB.lights()) L.push(Object.assign({ col: l.warm ? '#ffd27a' : '#6f8be0' }, l));
   L.push({ x: b.x, y: b.y - 2, r: 60, col: '#ffd89a', p: 1 });
   for (const f of w.flies) if (!f.got) L.push({ x: f.x, y: f.y, r: 26, col: '#eaff8a', p: 0.75 });
+  { const a = apothecaryHere(); if (a) L.push({ x: a.x + 10, y: a.y - 10, r: 40, col: '#ffb35c', p: 0.8 }); }
   for (const p of w.pads) L.push({ x: p.cx, y: p.cy - 6, r: 46 * (p.scale || 1), col: '#9ff4ff', p: 0.8 });
   for (const c of w.caps) L.push({ x: c.ox + 35, y: c.oy + 22, r: 62, col: '#6f8be0', p: 0.75 });
   if (G.level < LEVELS) L.push({ x: w.goal.x, y: w.goal.y, r: 96, col: w.L.info.artifact[2], p: 1 });
@@ -1834,6 +2002,7 @@ function renderPlay(t, dt) {
   drawFlora(t, false);
   for (const c of w.caps) if (Math.abs(c.ox - cam.x - VW / 2) < VW) drawCap(c);
   w.flies.forEach((f, i) => { if (Math.abs(f.x - cam.x - VW / 2) < VW && Math.abs(f.y - cam.y - VH / 2) < VH) drawFly(f, t, i); });
+  drawApothecary(t);
   if (w.garden) { const g = G.garden; for (const p of g.peds) drawPedestal(p, t); CB.anim(ctx, 'el_sleep', t * 3, g.elder.x, g.elder.gy, -1); drawFigure(w.goal.x, w.goal.y + 26, t); }
   else drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0);
   for (const p of w.pads) drawPad(p);
@@ -1888,6 +2057,7 @@ function renderPlay(t, dt) {
   const jumps = G.ball.jumps || 0;
   if (G.run.airJumps > 0) for (let i = 0; i < G.run.airJumps; i++) pxCircle(ctx, 40 + i * 8, 24, 2, i < jumps ? '#c9a2ff' : '#3a3050');
   drawDNABar(t);
+  drawSegSlots(t);
   drawOracle(t);
   drawTouchButtons();
   if (!G.oracle && G.phase === 'play' && G.askCd <= 0 && !G.touch && canListen()) text('Q: listen', 34, VH - 14, 1, 'rgba(200,190,255,0.55)', 'left', null);
@@ -1916,6 +2086,7 @@ function renderPlay(t, dt) {
     ctx.globalAlpha = 1;
   }
   renderDraft(t);
+  if (G.shop) renderShop(t);
   if (G.paused) {
     ctx.fillStyle = 'rgba(6,16,18,0.6)'; ctx.fillRect(0, 0, VW, VH);
     membrane(VW / 2 - 120, 150, 240, 96, 14, { dots: 10 });

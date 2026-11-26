@@ -199,8 +199,8 @@ window.makeCombat = function (A) {
     for (let i = 0; i < (e.type === 'mite' ? 1 : 6); i++) S.motes.push({ x: h.x + (rnd() - 0.5) * 12, y: h.y + (rnd() - 0.5) * 8, vx: (rnd() - 0.5) * 20, vy: -12 - rnd() * 18, t: 0, life: 1.4 + rnd(), col: tn });
     corpse(e);
     if (e.type === 'bloater') pop(e);
-    const R = G.run;
-    if (R.devour) { const hh = Math.min(R.dnaMax - R.dna, 8); if (hh > 0) { R.dna += hh; popup(`+${hh} DNA`, h.x, h.y - 20, '#d8ffd0'); } }
+    const R = G.run, gain = Math.min(R.dnaMax - R.dna, (e.type === 'mite' ? 1 : 3) + (R.devour ? 8 : 0));
+    if (gain > 0) { R.dna += gain; popup(`+${gain} DNA`, h.x, h.y - 20, '#d8ffd0'); }
   }
   const TINT = { blue: [GLOW, GLOW2, CAP], bloater: ['#ffb35c', '#ffe2a8', '#a8562f'], mite: ['#c79cff', '#f0d4ff', '#7a4fb0'], lancer: ['#8ff0c0', '#d4ffe8', '#3f9a74'] };
   function corpse(e) {
@@ -216,6 +216,18 @@ window.makeCombat = function (A) {
     AU.slam(); shake(0.2); ring(x, y, 36, { speed: 170, col: '#ffb35c' }); ring(x, y, 24, { speed: 110, col: '#ffe2a8' });
     VX.sparkBurst(x, y, 22, { col: '#ffb35c', speed: 260, life: 0.45 });
     burst(x, y, 24, { color: ['#ffb35c', '#ffe2a8', '#a8562f', '#663832'], speed: 150, life: 0.8, g: 60 });
+  }
+  /* apothecary segments */
+  function nova(x, y, r, dmg) {
+    ring(x, y, r, { speed: 260, col: '#b6ff5a' }); ring(x, y, r * 0.6, { speed: 180, col: '#e8ffb0' });
+    VX.sparkBurst(x, y, 20, { col: '#b6ff5a', speed: 260, life: 0.4 }); shake(0.12);
+    for (const e of S.enemies) { const h = !e.dead && hitbox(e); if (h && Math.hypot(h.x - x, h.y - y) < r + h.r) damage(e, dmg, Math.sign(h.x - x) * 220, -160); }
+  }
+  function sporeCloud(x, y) { S.clouds.push({ x, y, t: 0, life: 3.2, dmg: 1, r: 34, pulse: 0.6, hit: new Set() }); }
+  function stunAll(x, y, r, sec) {
+    let n = 0;
+    for (const e of S.enemies) { const h = !e.dead && hitbox(e); if (h && Math.hypot(h.x - x, h.y - y) < r) { e.stun = sec; e.aim = null; if (e.state === 'charge' || e.state === 'swell') e.state = e.type === 'bloater' ? 'chase' : 'idle'; n++; } }
+    ring(x, y, r, { speed: 420, col: '#d8c8ff' }); return n;
   }
   /* toxin blast: fired from the spore toward a world point */
   function blast(tx, ty) {
@@ -741,7 +753,8 @@ window.makeCombat = function (A) {
       if (e.dead) continue;
       if (Math.abs(e.x - b.x) > 760 || Math.abs(e.y - b.y) > 520) continue;      // far away rivals sleep
       if (elderActive() && !S.elder.hunt) { if (e.type === 'shroom') { e.vx = 0; e.alert = 0; } continue; }   // everything goes still while the Elder is out
-      if (fleeing()) flee(e, dt, P);
+      if (e.stun > 0) { e.stun -= dt; e.t = (e.t || 0) + dt; if (e.vx) e.vx *= Math.pow(0.01, dt); }
+      else if (fleeing()) flee(e, dt, P);
       else if (e.type === 'shroom') updateShroom(e, dt, P); else if (e.type === 'drift') updateDrift(e, dt, P);
       else if (e.type === 'bloater') updateBloater(e, dt, P); else if (e.type === 'mite') updateMite(e, dt, P);
       else if (e.type === 'lancer') updateLancer(e, dt, P); else updateWorm(e, dt, P);
@@ -754,7 +767,7 @@ window.makeCombat = function (A) {
           b.vy = -300; b.coyote = 0; b.slings = Math.max(b.slings || 0, 1);                 // bounce back, sling refilled
           AU.stomp(); fx('sparkB', b.x, b.y + 4, { sc: 0.8 }); fx('hitDir', b.x, b.y + 6, { sc: 0.6, rot: Math.PI / 2, speed: 30 }); damage(e, 1, 0, -60);
           e.sq = 1;
-        } else if ((e.type !== 'worm' || e.state === 'strike') && !fleeing()) {
+        } else if ((e.type !== 'worm' || e.state === 'strike') && !fleeing() && !(e.stun > 0)) {
           if (hurtPlayer(e.type === 'drift' ? 6 : (e.dmg || 10), h.x, h.y)) {
             if (e.type === 'mite') { e.vx = -Math.sign(dx) * 90; e.vy = -120; e.cd = 0.6; }
             if (e.type === 'bloater' && e.state !== 'swell') { e.state = 'swell'; e.st = SWELL_T * 0.5; }
@@ -792,9 +805,11 @@ window.makeCombat = function (A) {
     // lingering toxin clouds (handy against a dodging driftcap)
     for (const c of S.clouds) {
       c.t += dt;
+      if (c.pulse && (c.pt = (c.pt || 0) + dt) > c.pulse) { c.pt = 0; c.hit.clear(); }
+      const r = c.r || 16;
       for (const e of S.enemies) {
         const h = !e.dead && !c.hit.has(e) && hitbox(e); if (!h) continue;
-        if ((c.x - h.x) ** 2 + (c.y - h.y) ** 2 < 16 * 16) { c.hit.add(e); damage(e, c.dmg, 0, -40); }
+        if ((c.x - h.x) ** 2 + (c.y - h.y) ** 2 < (r + h.r * 0.5) ** 2) { c.hit.add(e); damage(e, c.dmg, 0, -40); }
       }
     }
     S.clouds = S.clouds.filter(c => c.t < c.life);
@@ -1000,13 +1015,16 @@ window.makeCombat = function (A) {
       if (e.type === 'shroom') drawShroom(c, e, t); else if (e.type === 'drift') drawDrift(c, e, t);
       else if (e.type === 'bloater') drawBloater(c, e, t); else if (e.type === 'mite') drawMite(c, e, t);
       else if (e.type === 'lancer') drawLancer(c, e, t); else drawWorm(c, e, t);
+      if (e.stun > 0) {                          // stunned: lilac motes circling its head
+        const h = hitbox(e); if (h) for (let k = 0; k < 3; k++) { const a2 = t * 5 + k * 2.1; px(c, h.x + Math.cos(a2) * 7, h.y - h.r - 4 + Math.sin(a2) * 2, k ? '#d8c8ff' : '#fff'); }
+      }
     }
     for (const m of S.motes) { c.globalAlpha = Math.min(1, (m.life - m.t) * 2) * 0.8; px(c, m.x, m.y, m.t % 0.4 < 0.2 ? (m.col ? m.col[1] : GLOW2) : (m.col ? m.col[0] : GLOW)); }
     c.globalAlpha = 1;
     for (const cl of S.clouds) {
-      const k = cl.t / cl.life;
-      for (let i = 0; i < 14; i++) {
-        const a = i * 2.4 + cl.t * 1.5, r = 4 + (i % 5) * 2.2 + k * 4;
+      const k = cl.t / cl.life, big = (cl.r || 16) / 16;
+      for (let i = 0; i < 14 * big; i++) {
+        const a = i * 2.4 + cl.t * 1.5, r = (4 + (i % 5) * 2.2 + k * 4) * big;
         c.globalAlpha = 0.5 * (1 - k); px(c, cl.x + Math.cos(a) * r, cl.y + Math.sin(a) * r * 0.6, i % 3 ? '#b6ff5a' : '#e8ffb0');
       }
       c.globalAlpha = 1;
@@ -1065,6 +1083,6 @@ window.makeCombat = function (A) {
 
   const elderActive = () => !!S.elder && S.elder.state !== 'sated';
   const stalking = () => !!S.stalk && S.stalk.state === 'stalk';
-  return { anim, S, reset, update, fxTick, updateElder, drawElder, elderActive, stalking, noteLoss, draw, drawReticle, blast, autoBlast, hurtPlayer, damage, makeShroom, makeDrift, makeWorm, makeBloater, makeMite, makeLancer, simLeap, lights, disc };
+  return { anim, S, reset, update, fxTick, updateElder, drawElder, elderActive, stalking, noteLoss, draw, drawReticle, blast, autoBlast, hurtPlayer, damage, makeShroom, makeDrift, makeWorm, makeBloater, makeMite, makeLancer, nova, sporeCloud, stunAll, simLeap, lights, disc };
 };
 })();
