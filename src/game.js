@@ -766,7 +766,7 @@ function startLevel(n) {
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
   G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.stunned = false; G.secondWindUsed = false; G.roomSpores = 0;
-  G.oracle = null; G.oracleNext = 3.2; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
+  G.oracle = null; G.oracleNext = 3.2; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = Math.max(0, n) / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
   chunkCache.clear();
@@ -797,11 +797,11 @@ const TUT = { flings: (() => { try { return +localStorage.getItem('sporebound_tu
 function tutCount() { if (TUT.flings >= 2) return; TUT.flings++; AU.nice && AU.nice(); try { localStorage.setItem('sporebound_tut', String(TUT.flings)); } catch (e) { } }
 function clearSave() { G.save = null; try { localStorage.removeItem('sporebound_story_save'); } catch (e) { } }
 function resetAirCharges() { if (G.ball && G.run) { G.ball.jumps = G.run.airJumps; G.ball.slings = G.run.airSlings; G.ball.skips = G.run.mods.skips; G.ball.coyote = Math.max(G.ball.coyote, G.ball.grounded || G.ball.vy === 0 ? PHYS.COYOTE : 0); } }
-const MENU = () => [...(G.save ? [{ id: 'continue', label: `Continue  -  level ${G.save.level + 1} of ${LEVELS}` }] : []), { id: 'story', label: 'Story  -  7 artifacts and a garden' }, { id: 'tutorial', label: 'Tutorial  -  learn the moves' }, { id: 'endless', label: 'Endless  -  coming soon', disabled: true }];
+const MENU = () => [...(G.save ? [{ id: 'continue', label: `Continue  -  level ${G.save.level + 1} of ${LEVELS}` }] : []), { id: 'story', label: 'Story  -  7 artifacts and a garden' }, { id: 'tutorial', label: 'Tutorial  -  optional, about a minute' }, { id: 'endless', label: 'Endless  -  coming soon', disabled: true }];
 function menuSelect(i) {
   const it = MENU()[i]; if (!it || it.disabled) { AU.tick(); return; }
   AU.ui();
-  if (it.id === 'continue') continueGame(); else newGame(it.id === 'tutorial' || !tutDone());   // first new game goes through the Burrow
+  if (it.id === 'continue') continueGame(); else newGame(it.id === 'tutorial');
 }
 
 // input
@@ -976,6 +976,43 @@ function burst(x, y, n, o = {}) {
       g: o.g == null ? 200 : o.g, color: o.color[(Math.random() * o.color.length) | 0], size: o.size || 1 });
   }
 }
+function plantSprout(x, y) {
+  if (!G.w || G.w.garden) return;
+  const tx = Math.floor(x / TS);
+  for (let ty = Math.floor(y / TS); ty < Math.floor(y / TS) + 14; ty++) {
+    const t = tileAt(G.w, tx, ty);
+    if (t === '#' || t === '~') {
+      if (t === '#' && tileAt(G.w, tx, ty - 1) !== '.' ) return;
+      const sp = G.sprouts || (G.sprouts = []);
+      sp.push({ x: tx * TS + 8, y: ty * TS, t: 0, sq: 0, water: t === '~' }); if (sp.length > 8) sp.shift();
+      if (!G.run.sprouted) { G.run.sprouted = true; G.sproutMsg = 2.5; }
+      return;
+    }
+  }
+}
+function updateSprouts(dt) {
+  const b = G.ball;
+  for (const s of G.sprouts || []) {
+    s.t += dt; if (s.sq > 0) s.sq = Math.max(0, s.sq - dt * 4);
+    const top = s.y - sproutH(s) - 5;
+    if (G.phase === 'play' && s.t > 1.2 && b.vy > 40 && Math.abs(b.x - s.x) < 10 && b.y + PHYS.R > top - 2 && b.y + PHYS.R < top + 8) {
+      b.y = top - PHYS.R; b.vy = -Math.max(380, b.vy * 0.75); s.sq = 1; AU.cap(); resetAirCharges();
+      burst(s.x, top, 6, { color: ['#9ff4ff', '#e0fff8'], speed: 60, life: 0.4 });
+    }
+  }
+}
+function dot(x, y, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); }
+function sproutH(s) { const k = Math.min(1, Math.max(0, (s.t - 0.4) / 0.8)); return Math.round(12 * (1 + 2.7 * Math.pow(k - 1, 3) + 1.7 * Math.pow(k - 1, 2))); }
+function drawSprouts(t) {
+  for (const s of G.sprouts || []) {
+    if (s.t < 0.4) { if (Math.random() < 0.5) dot(s.x + (Math.random() - 0.5) * 6, s.y - Math.random() * 6, '#9ff4ff'); continue; }
+    const h = sproutH(s), sq = Math.sin(s.sq * Math.PI) * s.sq, w = Math.round(7 * (1 + sq * 0.3)), top = s.y - h;
+    ctx.fillStyle = '#c8d8c8'; ctx.fillRect(s.x - 1, top, 2, h);
+    for (let i = -w; i <= w; i++) { const hh = Math.round(Math.sqrt(1 - (i / (w + 0.5)) ** 2) * (5 - sq * 2)); ctx.fillStyle = Math.abs(i) > w - 2 ? '#3fa8b8' : '#6fe0e8'; ctx.fillRect(s.x + i, top - hh, 1, hh); }
+    dot(s.x - 3, top - 3, '#e0fff8'); dot(s.x + 2, top - 2, '#e0fff8');
+    if (Math.sin(t * 3 + s.x) > 0.96) dot(s.x + (Math.random() - 0.5) * 10, top - 6 - Math.random() * 6, '#e0fff8');
+  }
+}
 function popup(s, x, y, color) { G.popups.push({ s, x, y, t: 0, color: color || MEM.text }); }
 /* rivals + toxin blast live in src/combat.js */
 const CB = window.makeCombat({ G, get ctx() { return ctx; }, tileAt, fx, burst, popup, AU, TS, MEM, PHYS, pxCircle, IMG, VX });
@@ -987,6 +1024,8 @@ function fixedUpdate(dt) {
   G.phaseT += dt;
   for (const p of w.pads) { if (p.grow < 1) p.grow = Math.min(1, p.grow + dt * 1.8); if (p.squish > 0) p.squish = Math.max(0, p.squish - dt * 3.5); }
   for (const c of w.caps) if (c.squish > 0) c.squish = Math.max(0, c.squish - dt * 3.5);
+  if (G.phase === 'dead' && G.prevPhase !== 'dead') plantSprout(b.x, b.y - 4);
+  G.prevPhase = G.phase; updateSprouts(dt); if (G.sproutMsg > 0) G.sproutMsg -= dt;
   R.dnaShown += (R.dna - R.dnaShown) * Math.min(1, dt * (R.dna > R.dnaShown ? 3 : 10));
   if (R.dnaLag > R.dnaShown) R.dnaLag = Math.max(R.dnaShown, R.dnaLag - 40 * dt); else R.dnaLag = R.dnaShown;
   if (G.phase === 'draft') { if (G.draft) updateDraft(dt); return; }
@@ -1088,6 +1127,7 @@ function sink() {
 function die(manual) { if (manual) { G.phase = 'dead'; G.phaseT = 0.45; AU.pop(); } }
 const DRY_ODDS = [0.25, 0.5, 1];
 function deathRoll() {
+  G.cine = 0;
   if (G.tutorial) { G.run.dna = G.run.dnaMax; respawn(); popup('Out there, dying might mutate you. Here you just get back up.', G.ball.x, G.ball.y - 22, '#c2bba8'); return; }
   const R = G.run, chance = R.drafts === 0 ? 1 : DRY_ODDS[Math.min(R.dry || 0, 2)];
   if (Math.random() < chance) { R.dry = 0; openDraft(); return; }
@@ -1096,7 +1136,7 @@ function deathRoll() {
   popup(`No mutation this time. Next death: ${Math.round(DRY_ODDS[Math.min(R.dry, 2)] * 100)}%`, G.ball.x, G.ball.y - 22, '#c2bba8');
 }
 function respawn() {
-  G.stunned = false;
+  G.stunned = false; G.cine = 0; G.cineText = null;
   G.ball = makeBall(G.lastSafe.x, G.lastSafe.y); resetAirCharges(); G.iframes = 1.6;
   if (G.oracleNext > 1e8) G.oracleNext = G.roomT + 6;
   G.phase = 'play'; G.trail = [];
@@ -1969,6 +2009,7 @@ function worldLights() {
   { const a = apothecaryHere(); if (a) L.push({ x: a.x + 10, y: a.y - 10, r: 40, col: '#ffb35c', p: 0.8 }); }
   for (const p of w.pads) L.push({ x: p.cx, y: p.cy - 6, r: 46 * (p.scale || 1), col: '#9ff4ff', p: 0.8 });
   for (const c of w.caps) L.push({ x: c.ox + 35, y: c.oy + 22, r: 62, col: '#6f8be0', p: 0.75 });
+  for (const s of G.sprouts || []) if (s.t > 0.4) L.push({ x: s.x, y: s.y - 14, r: 30, col: '#9ff4ff', p: 0.7 });
   if (G.level < LEVELS && !(G.level === 0 && !G.run.elderDone)) L.push({ x: w.goal.x, y: w.goal.y, r: 96, col: w.L.info.artifact[2], p: 1 });
   for (const o of G.oracle ? [G.oracle] : []) if (o.x != null) L.push({ x: o.x, y: o.y, r: 50, col: '#c9a2ff', p: 0.8 });
   return L;
@@ -2022,6 +2063,7 @@ function renderPlay(t, dt) {
   for (const [ccx, ccy, c] of vis) ctx.drawImage(c.terr, ccx * CHUNK_PX, ccy * CHUNK_PX - TS);
   drawFlora(t, false);
   for (const c of w.caps) if (Math.abs(c.ox - cam.x - VW / 2) < VW) drawCap(c);
+  drawSprouts(t);
   w.flies.forEach((f, i) => { if (Math.abs(f.x - cam.x - VW / 2) < VW && Math.abs(f.y - cam.y - VH / 2) < VH) drawFly(f, t, i); });
   drawApothecary(t);
   if (G.w.signs) for (const sg of G.w.signs) if (Math.abs(sg.x - cam.x - VW / 2) < VW) {       // tutorial signposts
@@ -2112,6 +2154,8 @@ function renderPlay(t, dt) {
     if (G.phaseT > 1.2) { ctx.globalAlpha = k * (0.5 + 0.5 * Math.sin(t * 4)); text(G.touch ? 'Tap to continue' : 'Space or click to continue', VW / 2, 214, 1, MEM.dim, 'center'); }
     ctx.globalAlpha = 1;
   }
+  if (G.sproutMsg > 0 && !G.cine) { ctx.globalAlpha = Math.min(1, G.sproutMsg); const m = 'Where you fall, a glowcap grows. Bounce on it.', mw = textWidth(m) + 16; pill(VW / 2 - mw / 2, 56, mw); text(m, VW / 2, 59, 1, '#9ff4ff', 'center'); ctx.globalAlpha = 1; }
+  drawCine(t);
   renderDraft(t);
   if (G.shop) renderShop(t);
   if (G.paused) {
@@ -2128,7 +2172,23 @@ function renderPlay(t, dt) {
     const mm = G.touch ? 'Tap here for the main menu' : 'Q: main menu', mw = textWidth(mm) + 14;
     pill(VW / 2 - mw / 2, MENU_ROW.y - 3, mw); text(mm, VW / 2, MENU_ROW.y, 1, '#ffe2a8', 'center');
     if (!G.tutorial) text('Continue picks up at the start of this level', VW / 2, MENU_ROW.y + 14, 1, MEM.dim, 'center');
+    if (!G.touch) drawControls();
   }
+}
+function drawControls() {
+  const rows = [['A / D', 'roll'], ['Space', 'hop'], ['Drag', 'fling (mid-air too)'], ['F, arrows', 'aim fling by keys'], ['Click / E', 'toxin'], ['Q', 'ask the hooded one'], ['R', 'back to last spot'], ['M', 'sound']];
+  if (G.run && G.run.segs && G.run.segs.length) rows.push(['Z X C V', 'segments']);
+  if (apothecaryHere()) rows.push(['T', 'apothecary']);
+  const x = 6, y = 150, h = 20 + rows.length * 12;
+  membrane(x, y, 188, h, 12, { dots: 6 });
+  text('Controls', x + 94, y + 6, 1, '#9ff4dc', 'center');
+  rows.forEach(([k, v], i) => { text(k, x + 10, y + 20 + i * 12, 1, '#ffe2a8', 'left'); text(v, x + 66, y + 20 + i * 12, 1, MEM.text, 'left'); });
+}
+function drawCine(t) {
+  const want = G.cine ? 1 : 0; G.cineK = (G.cineK || 0) + (want - (G.cineK || 0)) * Math.min(1, 0.08);
+  const k = G.cineK; if (k < 0.01) return;
+  const h = Math.round(30 * k); ctx.fillStyle = '#05060a'; ctx.fillRect(0, 0, VW, h); ctx.fillRect(0, VH - h, VW, h);
+  if (G.cineText && k > 0.6) { ctx.globalAlpha = (k - 0.6) / 0.4; text(G.cineText, VW / 2, VH - h + 10, 1, '#d8c8ff', 'center'); ctx.globalAlpha = 1; }
 }
 
 /* the bouncing title logo (title screen, and the cover in photo mode) */

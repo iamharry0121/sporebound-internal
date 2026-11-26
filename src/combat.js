@@ -488,6 +488,7 @@ window.makeCombat = function (A) {
         const prev = S.elder;
         S.elder = { type: 'elder', x, gy, state: 'rise', t: 0, flash: 0, face: -dir || -1, cycle: prev ? prev.cycle : 0, step: prev ? prev.step : 0, shrug: prev ? prev.shrug : 0, under: !!under, far: 0 };
         AU.rumble(); shake(0.5); G.oracle = null; G.oracleNext = 1e9; G.darkT = 1;          // the figure falls silent; the dark closes in
+        if (G.level === 0 && !S.elder.hunt) { G.cine = 1; G.cineText = 'The Elder. You are not meant to win this one.'; }
         return true;
       }
     }
@@ -585,7 +586,7 @@ window.makeCombat = function (A) {
     if (e.grab || G.phase !== 'play') return;
     const b = G.ball; e.grab = { t: 0, sx: b.x, sy: b.y }; G.stunned = true; G.aim = null; G.kbAim.on = false;
     AU.snap(); AU.slam(); shake(0.45); hitstop(0.1); flash(0.2, '#d8c8ff');
-    popup('Caught', b.x, b.y - 18, '#d8c8ff');
+    popup('Caught', b.x, b.y - 18, '#d8c8ff'); if (G.level === 0) G.cineText = 'There is no running from it. Not yet.';
   }
   function pull(e, dt) {
     const b = G.ball, g = e.grab; g.t += dt;
@@ -627,7 +628,7 @@ window.makeCombat = function (A) {
     fx('popB', b.x, b.y, { sc: 1.4, speed: 22 }); ring(b.x, b.y, 60, { speed: 160 }); VX.sparkBurst(b.x, b.y, 40, { col: '#fff2cc', speed: 300, life: 0.8, curve: 6 }); VX.kick(0.8);
     burst(b.x, b.y, 26, { color: [DEEP, '#fff2cc', GLOW], speed: 130, life: 0.8 });
     popup(`-${Math.round(R.dnaLag)} DNA`, b.x, b.y - 18, '#ffb0b0');
-    G.phase = 'dead'; G.phaseT = 0.45; R.elderDone = true;
+    G.phase = 'dead'; G.phaseT = 0.45; R.elderDone = true; G.cineText = null;
     G.deadHold = 1.2 + ELDER_LINE.length * 0.045 + 1.6;      // hold on the moment while the figure speaks
     const hi = ELDER_LINE.indexOf('Bounce back');
     G.oracle = { line: ELDER_LINE, hl: [hi, hi + 'Bounce back'.length], t: -0.6, dur: 1.2 + ELDER_LINE.length * 0.045 + 3.4, chars: 0 };
