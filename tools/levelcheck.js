@@ -1,9 +1,4 @@
-// Sporebound story-mode checker: proves each of the 7 story levels can be finished.
-// Goal-directed best-first search over flings using the real physics (src/sim.js) on the
-// real generated world (src/gen.js). Rolling and hopping are not even used: flings alone
-// must reach the artifact, so the real game (which has more moves) is strictly easier.
-//   node tools/levelcheck.js        all 7
-//   node tools/levelcheck.js 7      level 7 only
+// Sporebound story-mode checker: proves each of the 7 story levels can be
 globalThis.SB = require('../src/sim.js');
 const GEN = require('../src/gen.js');
 const ANG = 6, POWERS = [0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.85, 1.0];

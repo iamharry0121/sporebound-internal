@@ -1,15 +1,4 @@
-/* Sporebound — rivals, the Elder and the toxin blast.
-   Three kinds of rival live on the islands, all from the same glowing blue family as the
-   mushrooms in the background:
-   - Shroomlings walk, chase, flank each other, plan leaps between islands, dodge toxin, lunge at
-     you and spit spore globs that lead their aim.
-   - Driftcaps float. They hold a spot above and beside you, telegraph, rain spores down on you,
-     and dart aside when a blast is about to hit them.
-   - Burrowcaps lie in wait under a little soil mound. Get close and one bursts out, rears back and
-     strikes, then dives back under.
-   The spore fights back with a toxin blast (click, or E), and can stomp rivals from above.
-   Level 1 opens with the Elder: the abyss closes in, it roars, throws bullet-hell volleys and
-   ground shockwaves, and swallows you. You aren't meant to win that one. */
+// rivals, the elder and toxin
 (function () {
 'use strict';
 window.makeCombat = function (A) {
@@ -39,6 +28,8 @@ window.makeCombat = function (A) {
     roar() { const t = this.now(); this.tone(70, t, 1.1, { type: 'sawtooth', gain: 0.08, glide: 44, attack: 0.05 }); this.tone(104, t, 1.0, { type: 'triangle', gain: 0.08, glide: 66 }); this.tone(157, t + 0.05, 0.9, { type: 'sawtooth', gain: 0.03, glide: 90 }); this.noise(t, 1.0, { gain: 0.14, freq: 300, sweep: 110 }); },
     volley() { const t = this.now(); this.noise(t, 0.2, { gain: 0.08, freq: 1500, sweep: 400, type: 'bandpass', q: 2 }); this.tone(240, t, 0.2, { type: 'triangle', gain: 0.06, glide: 600 }); },
     slam() { const t = this.now(); this.noise(t, 0.5, { gain: 0.2, freq: 220, sweep: 60 }); this.tone(48, t, 0.5, { type: 'triangle', gain: 0.16, glide: 30 }); },
+    swell() { this.charge(); }, lanceCharge() { this.charge(); }, lance() { this.snap(); this.volley(); }, burst() { this.slam(); },
+    cardPick() { this.ui(); }, miteHop() { }, miteDie() { this.rivalDie(); }, devour() { this.engulf(); }, stalk() { this.rumble(); }, hunt() { this.roar(); }, lost() { },
     engulf() { const t = this.now(); this.noise(t, 0.6, { gain: 0.16, freq: 500, sweep: 80 }); this.tone(220, t, 0.7, { type: 'triangle', gain: 0.08, glide: 55 }); },
   });
 
@@ -111,8 +102,17 @@ window.makeCombat = function (A) {
     S.killed = new Set(); S.seen = new Set(); S.cd = 0; rings.length = 0;
     G.iframes = 0; G.shake = 0; G.dark = 0; G.darkT = 0; G.flashA = 0; G.hitstop = 0;
   }
+  /* the deeper the level, the tougher its rivals: more hp, harder hits, a little faster */
+  function toughen(e) {
+    const tier = Math.max(0, Math.min(6, G.level));
+    e.hp = e.max = e.max + Math.floor(tier / 2) * (e.type === 'mite' ? 0 : 1);
+    if (e.dmg) e.dmg = Math.round(e.dmg * (1 + tier * 0.08));
+    if (e.spd) e.spd *= 1 + tier * 0.05;
+    return e;
+  }
   function spawnFromQueue() {
     const q = W().spawnQ; if (!q || !q.length) return;
+    const n0 = S.enemies.length;
     for (const d of q.splice(0)) {
       if (S.killed.has(d.id) || S.seen.has(d.id)) continue;
       S.seen.add(d.id);
@@ -126,6 +126,7 @@ window.makeCombat = function (A) {
         for (let i = 0; i < n; i++) { const id = d.id + ':' + i; if (!S.killed.has(id)) S.enemies.push(makeMite(d.x + (i - n / 2) * 5, d.y, id)); }
       }
     }
+    for (let i = n0; i < S.enemies.length; i++) toughen(S.enemies[i]);
   }
   function makeShroom(x, y, id) {
     return { type: 'shroom', spd: 1, dmg: 10, id, x, y: y + 7 - 7, vx: 0, vy: 0, r: 7, hp: 3, max: 3,
@@ -157,6 +158,8 @@ window.makeCombat = function (A) {
     if (G.phase !== 'play' || G.iframes > 0) return false;
     const R = G.run, b = G.ball, before = R.dna;
     R.dnaLag = Math.max(R.dnaLag, R.dnaShown);
+    const intro = elderActive() && !S.elder.hunt && G.level === 0;
+    if (intro) { S.elder.hits = (S.elder.hits || 0) + 1; dmg = Math.ceil(R.dnaMax / 2); if (S.elder.hits >= 2) { grab(S.elder); return true; } }
     R.dna = elderActive() ? Math.max(Math.min(R.dna, 15), R.dna - dmg) : Math.max(0, R.dna - dmg);   // the Elder wants you whole
     noteLoss(before - R.dna);
     G.iframes = 1.0; shake(0.24); hitstop(0.06); flash(0.18, '#ffd0d0');
@@ -190,7 +193,7 @@ window.makeCombat = function (A) {
   function kill(e) {
     e.dead = true; S.kills++; G.kills = S.kills;
     S.killed.add(e.id);
-    AU.rivalDie(); shake(0.14); hitstop(0.07);
+    if (e.type === 'mite') AU.miteDie(); else AU.rivalDie(); shake(0.14); hitstop(0.07);
     const h = hitbox(e) || { x: e.x, y: e.y };
     fx('popB', h.x, h.y, { sc: 1, speed: 26 }); ring(h.x, h.y, 22, { speed: 140 });
     const tn = TINT[e.type] || TINT.blue;
@@ -213,7 +216,7 @@ window.makeCombat = function (A) {
     if (e.popped) return; e.popped = true;
     const x = e.x, y = e.y - 3;
     S.pops.push({ x, y, t: 0, life: 0.9, r: 34, hitP: false, hit: new Set([e]) });
-    AU.slam(); shake(0.2); ring(x, y, 36, { speed: 170, col: '#ffb35c' }); ring(x, y, 24, { speed: 110, col: '#ffe2a8' });
+    AU.burst(); shake(0.2); ring(x, y, 36, { speed: 170, col: '#ffb35c' }); ring(x, y, 24, { speed: 110, col: '#ffe2a8' });
     VX.sparkBurst(x, y, 22, { col: '#ffb35c', speed: 260, life: 0.45 });
     burst(x, y, 24, { color: ['#ffb35c', '#ffe2a8', '#a8562f', '#663832'], speed: 150, life: 0.8, g: 60 });
   }
@@ -498,6 +501,7 @@ window.makeCombat = function (A) {
     e.t += dt; e.flash -= dt;
     e.face = Math.sign(b.x - e.x) || e.face;
     const mawX = e.x + e.face * 4, mawY = e.gy - 28;
+    if (e.grab) { pull(e, dt); return; }
     if (e.state === 'rise') {
       if (e.under) { e.x += (b.x - e.x) * Math.min(1, dt * 5); const g2 = groundBelow(e.x, b.y - 30); if (g2 != null) e.gy = g2; }   // it follows you under the soil
       if (rnd() < dt * 24) burst(e.x + (rnd() - 0.5) * 70, e.gy - 1, 1, { color: ['#75352f', '#46262b', GLOW], speed: 90, life: 0.6, g: 300 });
@@ -527,6 +531,7 @@ window.makeCombat = function (A) {
     }
     // it creeps toward you between attacks; if you get far away it sinks and comes up again right by you
     const dx = b.x - e.x, ad = Math.abs(dx);
+    if (!e.hunt && G.level === 0 && G.phase === 'play' && (ad > 150 || b.y < e.gy - 130) && ad < 420) { grab(e); return; }   // run, and it whips a tendril out after you
     if (ad > 250 || Math.abs(b.y - e.gy) > 160) e.far += dt; else e.far = 0;
     if (e.far > (e.hunt ? 3.2 : 2.2) && G.phase === 'play') { const c = e.cycle, s = e.step, h = e.hunt; S.elder = null; if (spawnElder([110, 90, 130, 70, -90])) { S.elder.cycle = c; S.elder.step = s; S.elder.hunt = h; G.darkT = 1; } return; }
     if (e.state !== 'engulf') {
@@ -575,11 +580,38 @@ window.makeCombat = function (A) {
       }
     }
   }
+  // tendril grab: it reels you into its maw, stunned
+  function grab(e) {
+    if (e.grab || G.phase !== 'play') return;
+    const b = G.ball; e.grab = { t: 0, sx: b.x, sy: b.y }; G.stunned = true; G.aim = null; G.kbAim.on = false;
+    AU.snap(); AU.slam(); shake(0.45); hitstop(0.1); flash(0.2, '#d8c8ff');
+    popup('Caught', b.x, b.y - 18, '#d8c8ff');
+  }
+  function pull(e, dt) {
+    const b = G.ball, g = e.grab; g.t += dt;
+    const mx = e.x + e.face * 4, my = e.gy - 28, k = Math.min(1, g.t / 0.9), ease = k * k * (3 - 2 * k);
+    const hold = g.t < 0.25 ? 0 : (g.t - 0.25) / 0.65;                  // a beat of being held, then reeled in
+    const kk = Math.min(1, Math.max(0, hold)), e2 = kk * kk * (3 - 2 * kk);
+    b.x = g.sx + (mx - g.sx) * e2 + Math.sin(g.t * 40) * (1 - e2) * 1.5; b.y = g.sy + (my - g.sy) * e2 - Math.sin(e2 * Math.PI) * 18;
+    b.vx = 0; b.vy = 0; G.aim = null;
+    if (k >= 1 && g.t > 0.95) { e.grab = null; G.stunned = false; engulf(e); }
+  }
+  function drawTendril(c, e, t) {
+    if (!e.grab) return;
+    const b = G.ball, mx = e.x + e.face * 4, my = e.gy - 28, n = 28;
+    for (let pass = 0; pass < 2; pass++) for (let i = 0; i <= n; i++) {
+      const f = i / n, wob = Math.sin(f * 9 - t * 18) * 3 * Math.sin(f * Math.PI);
+      const x = mx + (b.x - mx) * f + wob, y = my + (b.y - my) * f - Math.sin(f * Math.PI) * 10;
+      if (pass === 0) { c.fillStyle = '#0f0d16'; c.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3); }
+      else { c.fillStyle = f > 0.9 ? GLOW2 : i % 4 === 0 ? GLOW : '#343249'; c.fillRect(Math.round(x), Math.round(y), 1, 1); }
+    }
+    for (let k = 0; k < 3; k++) { const a = t * 6 + k * 2.1; px(c, b.x + Math.cos(a) * 8, b.y - 9 + Math.sin(a) * 2, k ? '#d8c8ff' : '#fff'); }   // stunned
+  }
   /* caught on the hunt: it eats your DNA and everything you grew */
   function devourAll(e) {
     const R = G.run, b = G.ball, n = R.order.length;
     R.dnaLag = Math.max(R.dnaLag, R.dnaShown); R.dna = 0; R.spores++; G.roomSpores++;
-    AU.engulf(); AU.dnaLoss(); shake(0.7); hitstop(0.2); flash(0.7, '#0a0912');
+    AU.devour(); AU.dnaLoss(); shake(0.7); hitstop(0.2); flash(0.7, '#0a0912');
     fx('popB', b.x, b.y, { sc: 1.4, speed: 22 }); ring(b.x, b.y, 70, { speed: 170 }); VX.sparkBurst(b.x, b.y, 44, { col: '#fff2cc', speed: 300, life: 0.8, curve: 6 }); VX.kick(0.8);
     burst(b.x, b.y, 26, { color: [DEEP, '#fff2cc', GLOW], speed: 130, life: 0.8 });
     popup(n ? `It ate every mutation (${n})` : 'It ate everything you were', b.x, b.y - 22, '#ff9aa8');
@@ -604,10 +636,7 @@ window.makeCombat = function (A) {
     setTimeout(() => AU.oracle(), 600);
   }
 
-  /* ---------------- the stalk: on levels 4-7 the Elder follows you once ----------------
-     For about 25 seconds the rivals stop attacking and run from you, the light dims and the ground
-     rumbles. Lose 50 DNA in that window and the Elder bursts out and hunts you. Outlast it for 20
-     seconds and it sinks back down. If it catches you, it eats your DNA and every mutation you have. */
+  // elder stalk (levels 4-7)
   const STALK_T = 25, HUNT_T = 20, STALK_LOSS = 50;
   const STALK_LINE = 'Something old is following you. Stay whole.';
   const fleeing = () => S.stalk && (S.stalk.state === 'stalk' || S.stalk.state === 'hunt');
@@ -616,7 +645,7 @@ window.makeCombat = function (A) {
   function endStalk(msg) {
     const st = S.stalk; st.state = 'done'; G.darkT = 0;
     G.oracleNext = G.roomT + 8;
-    if (msg) popup(msg, G.ball.x, G.ball.y - 30, '#c2bba8');
+    if (msg) { popup(msg, G.ball.x, G.ball.y - 30, '#c2bba8'); AU.lost(); }
   }
   function updateStalk(dt) {
     const st = S.stalk; if (!st || st.at == null || st.state === 'done') return;
@@ -624,7 +653,7 @@ window.makeCombat = function (A) {
     if (st.state === 'idle') {
       if (G.roomT > st.at && G.phase === 'play' && !S.elder) {
         st.state = 'stalk'; st.t = 0; st.lost = 0;
-        AU.rumble(); shake(0.3); G.darkT = 0.35; whisper(STALK_LINE);
+        AU.stalk(); shake(0.3); G.darkT = 0.35; whisper(STALK_LINE);
       }
       return;
     }
@@ -632,7 +661,7 @@ window.makeCombat = function (A) {
       st.pulse -= dt; if (st.pulse <= 0) { st.pulse = 4 + rnd() * 2; AU.rumble(); shake(0.15); }   // it's under you somewhere
       if (st.lost >= STALK_LOSS && G.phase === 'play' && spawnElder()) {
         st.state = 'hunt'; st.t = 0; S.elder.hunt = true; G.darkT = 1;
-        popup('RUN', G.ball.x, G.ball.y - 34, '#ff9aa8');
+        popup('RUN', G.ball.x, G.ball.y - 34, '#ff9aa8'); AU.hunt();
       } else if (st.t > STALK_T) endStalk('It lost your trail.');
       return;
     }
@@ -658,7 +687,7 @@ window.makeCombat = function (A) {
     } else {
       if (e.state === 'wander' && sees) e.state = 'chase';
       if (e.state === 'chase' && d > 260) e.state = 'wander';
-      if (e.state === 'chase' && d < 30) { e.state = 'swell'; e.st = 0; AU.charge(); e.face = Math.sign(dx) || e.face; }
+      if (e.state === 'chase' && d < 30) { e.state = 'swell'; e.st = 0; AU.swell(); e.face = Math.sign(dx) || e.face; }
       if (e.state === 'chase') e.dir = Math.sign(dx) || e.dir;
       else if ((e.turn -= dt) < 0) { e.dir *= -1; e.turn = 1.5 + rnd() * 2.5; }
       if (e.state !== 'swell' && e.ground) {
@@ -681,6 +710,7 @@ window.makeCombat = function (A) {
       e.vx = dir * (hot ? 70 + rnd() * 50 : 30 + rnd() * 20);
       e.vy = hot ? -170 - rnd() * 90 - Math.max(0, e.y - P.y) * 0.8 : -110 - rnd() * 40;
       e.face = dir; e.sq = 1; e.cd = hot ? 0.35 + rnd() * 0.4 : 0.8 + rnd() * 1.2;
+      if (hot && rnd() < 0.5) AU.miteHop();
     }
     moveBody(e, dt);
     if (e.ground) e.vx *= Math.pow(0.0001, dt);
@@ -693,14 +723,14 @@ window.makeCombat = function (A) {
     e.face = Math.sign(P.x - e.x) || e.face;
     if (scared) { e.state = 'idle'; e.aim = null; e.cd = 1; return; }
     if (e.state === 'idle') {
-      if (sees && e.cd <= 0) { e.state = 'charge'; e.st = 0; AU.charge(); }
+      if (sees && e.cd <= 0) { e.state = 'charge'; e.st = 0; AU.lanceCharge(); }
     } else if (e.state === 'charge') {
       if (e.st < LANCE_T - LANCE_LOCK) e.aim = { x: P.x + P.vx * 0.12, y: P.y + P.vy * 0.06 };   // the line follows you, then freezes: move!
       if (!sees && e.st < LANCE_T - LANCE_LOCK) { e.state = 'idle'; e.cd = 0.6; e.aim = null; }
       else if (e.st > LANCE_T) {
         const ax = e.aim.x - mx, ay = e.aim.y - my, L = Math.hypot(ax, ay) || 1;
         spore(mx + ax / L * 6, my + ay / L * 6, ax / L * LANCE_SPEED, ay / L * LANCE_SPEED, { g: 0, life: 1.6, dmg: 9, r: 3, kind: 'lance' });
-        AU.snap(); AU.volley(); VX.sparkBurst(mx, my, 6, { angle: Math.atan2(ay, ax), spread: 0.6, speed: 200, col: '#8ff0c0', life: 0.2 });
+        AU.lance(); VX.sparkBurst(mx, my, 6, { angle: Math.atan2(ay, ax), spread: 0.6, speed: 200, col: '#8ff0c0', life: 0.2 });
         e.state = 'fire'; e.st = 0; e.aim = null; e.sq = 1;
       }
     } else if (e.state === 'fire') { if (e.st > 0.4) { e.state = 'idle'; e.cd = 1.6 + rnd() * 0.8; } }
@@ -939,6 +969,7 @@ window.makeCombat = function (A) {
   }
   function drawElder(c, t) {
     const e = S.elder; if (!e) return;
+    drawTendril(c, e, t);
     const T = EL_T, o = { flash: e.flash > 0, hold: true };
     glow(c, e.x, e.gy - 40, 46, CAP, 0.8);
     let name = 'el_idle', f = e.t * 9; o.hold = false;

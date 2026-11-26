@@ -1,17 +1,9 @@
-/* =====================================================================
-   SPOREBOUND — game layer: rendering, audio, input, flow.
-   World art: "Fantasy Swamp Forest" by The Flavare (unmodified; sliced at runtime).
-   Effects: Super Pixel Effects Gigapack — Will Tice / unTied Games.
-   UI (DNA capsule, cards, panels, icons, the spore): original, drawn in code.
-   Code: MIT.
-   ===================================================================== */
+// game: rendering, audio, input, flow
 (function () {
 'use strict';
 const { VW, VH, TS, COLS, ROWS, PHYS, SPR, HOLES, makeWorld, makeBall, stepBall, updateSwings, surfaceY, tileAt } = window.SB;
 
-/* ---------------------------------------------------------------------
-   ASSETS
-   --------------------------------------------------------------------- */
+// assets
 const IMG = {};
 const FILES = { tp: 'world/Terrain_and_Props.png', bg1: 'world/BG_1.png', bg2: 'world/BG_2.png', bg3: 'world/BG_3.png', bg3alt: 'world/BG_3_alt.png' };
 for (const k in (window.FX_MANIFEST || {})) FILES['fx_' + k] = window.FX_MANIFEST[k].file;
@@ -25,8 +17,7 @@ for (const k in FILES) {
   IMG[k] = im;
 }
 const ready = () => loaded === Object.keys(FILES).length;
-/* copies of the two front backdrop layers whose top edge fades out, so they can sink without a seam
-   (a drawn copy for display only; the art file itself is untouched) */
+// backdrop copies with a faded top edge
 const faded = {};
 function fadedLayer(k) {
   if (faded[k]) return faded[k];
@@ -38,9 +29,7 @@ function fadedLayer(k) {
   return (faded[k] = c);
 }
 
-/* ---------------------------------------------------------------------
-   CANVASES — the game renders at 640×400, then is scaled up crisply
-   --------------------------------------------------------------------- */
+// canvases
 const screen = document.getElementById('game');
 const sctx = screen.getContext('2d');
 const lo = document.createElement('canvas'); lo.width = VW; lo.height = VH;
@@ -54,9 +43,7 @@ function resize() {
 }
 
 
-/* ---------------------------------------------------------------------
-   PIXEL FONT (5×7)
-   --------------------------------------------------------------------- */
+// pixel font
 const GLYPHS = {
   A: '01110100011000111111100011000110001', B: '11110100011000111110100011000111110', C: '01110100011000010000100001000101110',
   D: '11110100011000110001100011000111110', E: '11111100001000011110100001000011111', F: '11111100001000011110100001000010000',
@@ -78,11 +65,7 @@ const GLYPHS = {
   '>': '01000001000001000001000100010001000', '*': '00000101010111011111011101010100000', '=': '00000000001111100000111110000000000',
   '#': '01010010101111101010111110101001010', '&': '01100100101010001000101011001001101', '^': '00100010101000100000000000000000000',
 };
-/* Two CC0 fonts by SpicyGame Studios, both native at 11px:
-   - Pixel Sans for small text (HUD, hints, cards) — clean and readable
-   - Scroll Pixel for big headings (scale 2+) — the decorative one
-   Text is rendered at native size to an offscreen strip, alpha-thresholded so every
-   pixel is hard, then scaled by whole numbers. The 5×7 font above is the fallback. */
+// fonts
 const FONT_PX = 11, FONT_PAD = 4;
 const FONTS = { body: { family: 'PixelSans', file: 'PixelSans.ttf', ready: false, dy: 4 } };
 const textCache = new Map();
@@ -148,11 +131,21 @@ function pixelText(s, x, y, sc, color, align, shadow) {
   }
 }
 
-/* ---------------------------------------------------------------------
-   AUDIO — soundtrack is the author's own track (assets/music); all sound
-   effects are synthesized with the Web Audio API.
-   --------------------------------------------------------------------- */
+// audio
 const mtof = n => 440 * Math.pow(2, (n - 69) / 12);
+const SFX = {
+  shoot: ['fling', p => ({ gain: 0.25 + p * 0.2, rate: 0.92 + p * 0.16 })], hit: [['land_1', 'land_2', 'land_3'], (k, v) => ({ gain: Math.min(0.4, 0.08 + v / 900) })],
+  pad: ['boing', c => ({ gain: 0.3, rate: 1 + Math.min(8, c) * 0.06 })], cap: ['boing', { gain: 0.3, rate: 0.9 }], splash: ['splash', { gain: 0.35 }],
+  holed: ['holed', { gain: 0.4 }], dnaLoss: ['dna_loss', { gain: 0.3 }], reveal: ['reveal', { gain: 0.4 }], mutate: ['mutate', { gain: 0.35 }],
+  reborn: ['reborn', { gain: 0.4 }], hop: ['hop', { gain: 0.25 }], murmur: ['murmur', { gain: 0.15 }], pop: ['pop', { gain: 0.35 }],
+  tick: ['tick', { gain: 0.12 }], ui: ['ui', { gain: 0.25 }],
+  blast: ['blast', { gain: 0.3 }], rivalHurt: ['rival_hurt', { gain: 0.3 }], rivalDie: ['rival_die', { gain: 0.35 }], ouch: ['ouch', { gain: 0.35 }],
+  stomp: ['stomp', { gain: 0.35 }], puff: ['spit', { gain: 0.25 }], volley: ['volley', { gain: 0.35 }], slam: ['slam', { gain: 0.5 }],
+  rumble: ['rumble', { gain: 0.45 }], roar: ['roar', { gain: 0.7, duck: 3.2 }], engulf: ['engulf', { gain: 0.55 }],
+  swell: ['swell', { gain: 0.35 }], lanceCharge: ['lance_charge', { gain: 0.3 }], lance: ['lance', { gain: 0.35 }], burst: ['burst', { gain: 0.45 }],
+  miteHop: ['mite_hop', { gain: 0.12 }], miteDie: ['mite_die', { gain: 0.25 }], devour: ['devour', { gain: 0.6, duck: 2.5 }],
+  stalk: ['stalk', { gain: 0.5, duck: 3 }], hunt: ['hunt', { gain: 0.6, duck: 2.5 }], lost: ['lost', { gain: 0.45 }], nice: ['nice', { gain: 0.3 }], cardPick: ['card_pick', { gain: 0.35 }],
+};
 const AU = {
   ctx: null, muted: (() => { try { return localStorage.getItem('sporebound_muted') === '1'; } catch (e) { return false; } })(),
   init() {
@@ -169,10 +162,33 @@ const AU = {
     const len = ctx.sampleRate; this.noiseBuf = ctx.createBuffer(1, len, len);
     const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.startMusic();
+    this.loadSfx();
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) { ctx.suspend(); if (this.track) this.track.pause(); }
       else { ctx.resume(); if (this.track && !this.muted) this.track.play().catch(() => { }); }
     });
+  },
+  // sample hooks fall back to synth until loaded
+  buf: {},
+  loadSfx() {
+    const names = new Set(Object.values(SFX).flatMap(v => [].concat(v[0])));
+    for (const n of names) fetch('assets/sfx/' + n + '.mp3').then(r => r.ok ? r.arrayBuffer() : null)
+      .then(b => b && new Promise((ok, no) => this.ctx.decodeAudioData(b, ok, no))).then(d => { if (d) this.buf[n] = d; }).catch(() => { });
+    for (const k in SFX) {
+      const orig = this[k], [n, opt] = SFX[k];
+      this[k] = (...a) => {
+        const pick = [].concat(n), name = pick[Math.floor(Math.random() * pick.length)];
+        if (!this.ctx || !this.buf[name]) return orig && orig.apply(this, a);
+        const o = typeof opt === 'function' ? opt(...a) : (opt || {});
+        this.play(name, o.gain ?? 0.35, o.rate ?? 1);
+        if (o.duck) this.duck(o.duck);
+      };
+    }
+  },
+  play(name, gain, rate) {
+    const c = this.ctx, src = c.createBufferSource(), g = c.createGain();
+    src.buffer = this.buf[name]; src.playbackRate.value = rate * (0.97 + Math.random() * 0.06);
+    g.gain.value = Number.isFinite(gain) ? gain : 0.3; src.connect(g); g.connect(this.sfx); src.start();
   },
   impulse(sec, decay) {
     const c = this.ctx, n = Math.floor(c.sampleRate * sec), b = c.createBuffer(2, n, c.sampleRate);
@@ -269,9 +285,7 @@ const AU = {
   ui() { const t = this.now(); this.pluck(mtof(81), t, 0.07, this.sfx); },
 };
 
-/* ---------------------------------------------------------------------
-   TILE ART — autotiling into the pack's terrain block
-   --------------------------------------------------------------------- */
+// tiles
 const TSET = {
   tl: [4, 2], tr: [10, 2], t: [[6, 1], [7, 1], [8, 1]], l: [[4, 3], [4, 4], [4, 5]], r: [[10, 3], [10, 4], [10, 5]],
   bl: [4, 6], br: [10, 6], b: [[5, 6], [6, 6], [7, 6], [8, 6], [9, 6]], under: [[6, 2], [7, 2], [8, 2]],
@@ -372,11 +386,7 @@ function drawIcon(c, name, x, y, sc, color) {
   }
 }
 
-/* ---------------------------------------------------------------------
-   UI — original "cell membrane" art, drawn in code (no UI asset packs).
-   Everything is built from crisp pixel shapes: rounded membranes,
-   cytoplasm fills, organelle dots and cilia.
-   --------------------------------------------------------------------- */
+// ui
 const MEM = { edge: '#6fd6b8', edgeD: '#2f7f74', dark: '#0b1a1c', cyto: 'rgba(12,34,36,0.84)', hi: '#c8fff0', text: '#eafff6', dim: '#8fb8ae' };
 let ctxStack = [];
 function withCtx(c, fn) { ctxStack.push(ctx); ctx = c; try { fn(); } finally { ctx = ctxStack.pop(); } }
@@ -563,11 +573,7 @@ function drawFX(dt) {
   }
 }
 
-/* ---------------------------------------------------------------------
-   RUN — Story mode: 7 generated levels, one artifact each, then the garden.
-   Splashing drains DNA, and every spore you lose blooms in the garden at the end.
-   At 0 DNA you are reborn with one of three mutations.
-   --------------------------------------------------------------------- */
+// run flow
 const LEVELS = window.GEN.STORY_LEVELS;
 const RARITY = [
   { name: 'Common', color: '#cfe3dc', mid: '#5f7f78', deep: '#18302f', w: 50 },
@@ -759,7 +765,7 @@ function startLevel(n) {
   G.ball = makeBall(G.w.start.x, G.w.start.y);
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
-  G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.secondWindUsed = false; G.roomSpores = 0;
+  G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.stunned = false; G.secondWindUsed = false; G.roomSpores = 0;
   G.oracle = null; G.oracleNext = 3.2; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = Math.max(0, n) / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
@@ -788,7 +794,7 @@ function saveProgress() {
 }
 /* first-time fling lesson: shows on level 1 until two real flings land */
 const TUT = { flings: (() => { try { return +localStorage.getItem('sporebound_tut') || 0; } catch (e) { return 0; } })(), t: 0, fade: 1 };
-function tutCount() { if (TUT.flings >= 2) return; TUT.flings++; try { localStorage.setItem('sporebound_tut', String(TUT.flings)); } catch (e) { } }
+function tutCount() { if (TUT.flings >= 2) return; TUT.flings++; AU.nice && AU.nice(); try { localStorage.setItem('sporebound_tut', String(TUT.flings)); } catch (e) { } }
 function clearSave() { G.save = null; try { localStorage.removeItem('sporebound_story_save'); } catch (e) { } }
 function resetAirCharges() { if (G.ball && G.run) { G.ball.jumps = G.run.airJumps; G.ball.slings = G.run.airSlings; G.ball.skips = G.run.mods.skips; G.ball.coyote = Math.max(G.ball.coyote, G.ball.grounded || G.ball.vy === 0 ? PHYS.COYOTE : 0); } }
 const MENU = () => [...(G.save ? [{ id: 'continue', label: `Continue  -  level ${G.save.level + 1} of ${LEVELS}` }] : []), { id: 'story', label: 'Story  -  7 artifacts and a garden' }, { id: 'tutorial', label: 'Tutorial  -  learn the moves' }, { id: 'endless', label: 'Endless  -  coming soon', disabled: true }];
@@ -798,10 +804,7 @@ function menuSelect(i) {
   if (it.id === 'continue') continueGame(); else newGame(it.id === 'tutorial' || !tutDone());   // first new game goes through the Burrow
 }
 
-/* ---------------------------------------------------------------------
-   INPUT — A/D roll, Space hop, drag back to fling (one extra sling in mid-air per jump).
-   Keyboard fling: press F to aim, arrows to adjust, Space to fling.
-   --------------------------------------------------------------------- */
+// input
 function toGame(e) { const r = screen.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * VH }; }
 const TBTN = { left: [36, 362, 22], right: [92, 362, 22], hop: [VW - 40, 362, 26], listen: [VW - 40, 312, 13] };
 const touchHeld = { left: null, right: null, hop: null, listen: null };
@@ -942,6 +945,7 @@ function currentAim() {
   return null;
 }
 function fling(vx, vy, p) {
+  if (G.stunned) return;
   const b = G.ball;
   const air = !grounded();
   b.vx = vx; b.vy = vy; b.t = 0; b.restT = 0; b.padCombo = 0; b.coyote = 0;
@@ -963,9 +967,7 @@ function hop() {
   }
 }
 
-/* ---------------------------------------------------------------------
-   PARTICLES & POPUPS
-   --------------------------------------------------------------------- */
+// particles and popups
 function burst(x, y, n, o = {}) {
   for (let i = 0; i < n; i++) {
     const a = (o.angle != null ? o.angle : -Math.PI / 2) + (Math.random() - 0.5) * (o.spread != null ? o.spread : Math.PI * 2);
@@ -978,9 +980,7 @@ function popup(s, x, y, color) { G.popups.push({ s, x, y, t: 0, color: color || 
 /* rivals + toxin blast live in src/combat.js */
 const CB = window.makeCombat({ G, get ctx() { return ctx; }, tileAt, fx, burst, popup, AU, TS, MEM, PHYS, pxCircle, IMG, VX });
 
-/* ---------------------------------------------------------------------
-   UPDATE
-   --------------------------------------------------------------------- */
+// update
 function fixedUpdate(dt) {
   const w = G.w, b = G.ball, R = G.run;
   w.time += dt; updateSwings(w, w.time);
@@ -1096,6 +1096,7 @@ function deathRoll() {
   popup(`No mutation this time. Next death: ${Math.round(DRY_ODDS[Math.min(R.dry, 2)] * 100)}%`, G.ball.x, G.ball.y - 22, '#c2bba8');
 }
 function respawn() {
+  G.stunned = false;
   G.ball = makeBall(G.lastSafe.x, G.lastSafe.y); resetAirCharges(); G.iframes = 1.6;
   if (G.oracleNext > 1e8) G.oracleNext = G.roomT + 6;
   G.phase = 'play'; G.trail = [];
@@ -1249,7 +1250,7 @@ function draftReady() { return G.draft && G.draft.picked < 0 && G.draft.t > FLIP
 function pickCard(i) {
   const D = G.draft; if (!draftReady() || i < 0 || i >= D.cards.length) return;
   const m = D.cards[i], R = G.run;
-  D.picked = i; D.pickT = 0;
+  D.picked = i; D.pickT = 0; AU.cardPick();
   m.apply(R); R.owned[m.id] = (R.owned[m.id] || 0) + 1; if (!R.order.includes(m.id)) R.order.push(m.id);
   R.drafts++;
   Object.assign(G.w.mods, R.mods);
@@ -1321,13 +1322,7 @@ function drawOrbs(dt) {
   }
 }
 
-/* ---------------------------------------------------------------------
-   THE HOODED ONE — appears at random, bottom-left, and whispers which way
-   the exit lies from where you are now. Original pixel art, drawn in code.
-   --------------------------------------------------------------------- */
-/* the hooded one: an ancient carved stone mask — heroic skull, two calm eye holes,
-   weathered texture, a carved sigil, a little moss — in a dark hood.
-   Original pixel art, built procedurally: shapes + a light direction. */
+// the hooded one
 function buildMaskPortrait() {
   const W = 46, H = 50, c = document.createElement('canvas'); c.width = W; c.height = H;
   const x2 = c.getContext('2d'), img = x2.createImageData(W, H), d = img.data;
@@ -1563,10 +1558,7 @@ function drawFly(f, t, i) {
   ctx.fillStyle = '#fbffd0'; ctx.fillRect(x - 1, y - 1, 2, 2);
   ctx.fillStyle = '#c8e0ff'; if ((t * 12 | 0) % 2) { ctx.fillRect(x - 3, y - 2, 2, 1); ctx.fillRect(x + 1, y - 2, 2, 1); }
 }
-/* Puff, the spore you play: a little puffball mushroom, original art drawn here pixel by pixel.
-   A lit ball (light from the top left) with a dark outline so it always reads over the world,
-   speckles that turn as it rolls, a face that looks where it's going, and a pore on top that
-   puffs warm spores whenever it lands. */
+// puff
 const PUFF = ['#8c7452', '#bba47a', '#e3d3ac', '#f6ecd2'], PUFF_OUT = '#1c1420';
 const PUFF_L = (() => { const v = [-0.55, -0.68, 0.48], n = Math.hypot(...v); return v.map(x => x / n); })();
 const phash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
@@ -1783,9 +1775,7 @@ function drawTouchButtons() {
   }
 }
 
-/* ---------------------------------------------------------------------
-   WORLD RENDERING — infinite chunks, scrolling camera, depth tint
-   --------------------------------------------------------------------- */
+// world rendering
 const CHUNK_PX = window.GEN.CH * TS;
 const chunkCache = new Map();
 function chunkCanvas(cx, cy) {
@@ -1922,9 +1912,8 @@ function drawWorldBackground(t) {
     if (span - sx < VW) ctx.drawImage(img, 0, 0, VW - (span - sx), VH, span - sx, dy, VW - (span - sx), VH);
   };
   const alt = -(cam.y + VH / 2 - G.w.start.y) / TS;
-  /* the painted backdrop is far away: it drifts with your height (its ground sinks out of view as you
-     climb) and sits behind haze, so its giant mushrooms never read as part of the islands */
-  const haze = a => { ctx.fillStyle = `rgba(214,230,240,${a})`; ctx.fillRect(0, 0, VW, VH); };
+  // backdrop parallax
+  const hz = G.w.garden ? [214, 230, 240] : mood().haze, haze = a => { ctx.fillStyle = `rgba(${hz[0]},${hz[1]},${hz[2]},${a})`; ctx.fillRect(0, 0, VW, VH); };
   const d2 = Math.round(Math.max(36, Math.min(VH, 36 + alt * 3))), d1 = Math.round(Math.max(64, Math.min(VH, 64 + alt * 6)));   // their painted ground always stays below the screen
   wrapDraw(b3, 0.05, t * 2 + bgi * 300);
   if (d2 < VH) { wrapDraw(d2 > 0 ? fadedLayer('bg2') : IMG.bg2, 0.15, bgi * 400, d2); if (d2 < 0) { ctx.fillStyle = '#b7cae0'; ctx.fillRect(0, VH + d2, VW, -d2); } }
@@ -1957,38 +1946,63 @@ function drawArtifact(g, t, info, k, fade = 1) {
   ctx.globalAlpha = (1) * fade;
 }
 
-/* light: every level sits a little deeper in the dark (it's a descent), and the Elder drags the
-   world into the abyss. Everything that glows carries its own light (see src/vfx.js). */
-const LEVEL_DARK = [0, 0.06, 0.12, 0.19, 0.26, 0.33, 0.4];
-const LEVEL_DEPTH = [0.08, 0.26, 0.4, 0.52, 0.62, 0.7, 0.78];     // how far the backdrop has sunk into the dark
+// lighting
+const LEVEL_DARK = [0, 0.05, 0.12, 0.2, 0.28, 0.38, 0.48];
+/* every level has its own colour: the shallows are bright and fresh, the deep is shadowed and strange */
+const LEVEL_MOOD = [
+  { haze: [190, 232, 222], night: [14, 30, 34], spore: ['#c9fff0', '#8ff0c0'] },      // Sunken Spires: dawn mint
+  { haze: [236, 214, 160], night: [30, 24, 14], spore: ['#ffe9b0', '#ffc86b'] },      // Whispering Shelves: honey gold
+  { haze: [170, 214, 150], night: [14, 28, 16], spore: ['#e2ffb0', '#a6e07a'] },      // Hollow Tangle: deep green
+  { haze: [206, 150, 186], night: [30, 14, 28], spore: ['#ffd0ec', '#e07ab8'] },      // Gloaming Burrows: dusk rose
+  { haze: [130, 160, 214], night: [10, 16, 34], spore: ['#cddcff', '#7f9cf0'] },      // Misted Arches: cold blue
+  { haze: [150, 100, 70], night: [26, 14, 8], spore: ['#ffd29a', '#ff9a4a'] },        // Lantern Mire: ember
+  { haze: [70, 46, 96], night: [12, 6, 20], spore: ['#e6c8ff', '#b07aff'] },          // Last Mire: abyss violet
+];
+const BURROW_MOOD = { haze: [214, 190, 150], night: [24, 18, 12], spore: ['#ffe2b0', '#ffb35c'] };
+const mood = () => G.tutorial ? BURROW_MOOD : LEVEL_MOOD[Math.min(6, Math.max(0, G.level))];
+const LEVEL_DEPTH = [0.04, 0.14, 0.26, 0.38, 0.5, 0.62, 0.74];     // how far the backdrop has sunk into the dark
 function worldLights() {
   const L = [], w = G.w, b = G.ball;
   for (const l of CB.lights()) L.push(Object.assign({ col: l.warm ? '#ffd27a' : '#6f8be0' }, l));
-  L.push({ x: b.x, y: b.y - 2, r: 60, col: '#ffd89a', p: 1 });
+  L.push({ x: b.x, y: b.y - 2, r: 78, col: '#ffd89a', p: 1 });
   for (const f of w.flies) if (!f.got) L.push({ x: f.x, y: f.y, r: 26, col: '#eaff8a', p: 0.75 });
   { const a = apothecaryHere(); if (a) L.push({ x: a.x + 10, y: a.y - 10, r: 40, col: '#ffb35c', p: 0.8 }); }
   for (const p of w.pads) L.push({ x: p.cx, y: p.cy - 6, r: 46 * (p.scale || 1), col: '#9ff4ff', p: 0.8 });
   for (const c of w.caps) L.push({ x: c.ox + 35, y: c.oy + 22, r: 62, col: '#6f8be0', p: 0.75 });
-  if (G.level < LEVELS) L.push({ x: w.goal.x, y: w.goal.y, r: 96, col: w.L.info.artifact[2], p: 1 });
+  if (G.level < LEVELS && !(G.level === 0 && !G.run.elderDone)) L.push({ x: w.goal.x, y: w.goal.y, r: 96, col: w.L.info.artifact[2], p: 1 });
   for (const o of G.oracle ? [G.oracle] : []) if (o.x != null) L.push({ x: o.x, y: o.y, r: 50, col: '#c9a2ff', p: 0.8 });
   return L;
 }
 function drawWorldLight(cx, cy) {
   const base = G.level >= LEVELS ? 0 : LEVEL_DARK[G.tutorial ? 3 : Math.min(LEVEL_DARK.length - 1, Math.max(0, G.level))] || 0;
   const amb = Math.max(base, (G.dark || 0) * 0.92);
-  VX.drawLight(cx, cy, worldLights(), amb, G.dark > 0.3 ? [8, 7, 15] : [12, 14, 26]);
+  VX.drawLight(cx, cy, worldLights(), amb, G.dark > 0.3 ? [8, 7, 15] : G.w.garden ? [12, 14, 26] : mood().night);
+}
+/* a fading streak of light behind Puff when he's moving fast */
+const TRAIL = [];
+function drawTrail(b, dt) {
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > 120 && !G.paused) TRAIL.push({ x: b.x + (Math.random() - 0.5) * 3, y: b.y + (Math.random() - 0.5) * 3, t: 0, life: 0.35 + Math.random() * 0.2 });
+  ctx.globalCompositeOperation = 'lighter';
+  for (const p of TRAIL) {
+    p.t += dt; const k = 1 - p.t / p.life; if (k <= 0) continue;
+    ctx.globalAlpha = k * 0.5; ctx.fillStyle = '#ffd89a'; VX.disc(ctx, p.x, p.y, 1 + k * 2);
+    ctx.globalAlpha = k; ctx.fillStyle = '#fff6e0'; ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+  }
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  while (TRAIL.length && TRAIL[0].t > TRAIL[0].life) TRAIL.shift();
 }
 /* ambient: glowing spores drifting through the air, like the ones the blue caps shed */
 const SPORES = [];
 function drawSporeDrift(t, dt) {
-  const cam = G.cam, n = 38;
+  const cam = G.cam, n = 64;
   while (SPORES.length < n) SPORES.push({ x: cam.x + Math.random() * VW, y: cam.y + Math.random() * VH, vx: 4 + Math.random() * 6, vy: -3 - Math.random() * 5, ph: Math.random() * 9, big: Math.random() < 0.2 });
   for (const s of SPORES) {
     s.x += (s.vx + Math.sin(t * 0.7 + s.ph) * 4) * dt; s.y += (s.vy + Math.cos(t * 0.9 + s.ph) * 3) * dt;
     if (s.x < cam.x - 20 || s.x > cam.x + VW + 20 || s.y < cam.y - 20 || s.y > cam.y + VH + 20) { s.x = cam.x + Math.random() * VW; s.y = cam.y + VH + 10; if (Math.random() < 0.5) { s.x = cam.x - 10; s.y = cam.y + Math.random() * VH; } }
     const a = 0.35 + 0.35 * Math.sin(t * 2 + s.ph);
-    ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.25; ctx.fillStyle = '#6f8be0'; VX.disc(ctx, s.x, s.y, s.big ? 2 : 1);
-    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a; ctx.fillStyle = s.big ? '#cddcff' : '#9db2f5'; ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+    ctx.globalCompositeOperation = 'lighter'; const sc = G.w.garden ? ['#cddcff', '#6f8be0'] : mood().spore; ctx.globalAlpha = a * 0.4; ctx.fillStyle = sc[1]; VX.disc(ctx, s.x, s.y, s.big ? 3 : 1);
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = a; ctx.fillStyle = s.big ? sc[0] : sc[1]; ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
   }
   ctx.globalAlpha = 1;
 }
@@ -1996,7 +2010,7 @@ function renderPlay(t, dt) {
   const w = G.w, L = w.L, cam = G.cam, cx = Math.round(cam.x), cy = Math.round(cam.y);
   drawWorldBackground(t);
   if (G.w.garden) drawGodRays(t, cam.x);
-  { const dpt = Math.max(G.level >= LEVELS ? 0 : LEVEL_DEPTH[G.tutorial ? 4 : Math.min(LEVEL_DEPTH.length - 1, Math.max(0, G.level))], (G.dark || 0) * 0.85); if (dpt > 0) { ctx.fillStyle = `rgba(10,9,24,${dpt})`; ctx.fillRect(0, 0, VW, VH); } }
+  { const dpt = Math.max(G.level >= LEVELS ? 0 : LEVEL_DEPTH[G.tutorial ? 4 : Math.min(LEVEL_DEPTH.length - 1, Math.max(0, G.level))], (G.dark || 0) * 0.85); if (dpt > 0) { const nc = G.w.garden ? [10, 9, 24] : mood().night; ctx.fillStyle = `rgba(${nc[0]},${nc[1]},${nc[2]},${dpt})`; ctx.fillRect(0, 0, VW, VH); } }
   const [sx, sy] = VX.cameraOffset(t, dt);
   ctx.save(); ctx.translate(-cx + sx, -cy + sy);
   const vis = [];
@@ -2016,13 +2030,14 @@ function renderPlay(t, dt) {
     pill(x, y, w2); text(sg.s, sg.x, y + 3, 1, MEM.text, 'center');
   }
   if (w.garden) { const g = G.garden; for (const p of g.peds) drawPedestal(p, t); CB.anim(ctx, 'el_sleep', t * 3, g.elder.x, g.elder.gy, -1); drawFigure(w.goal.x, w.goal.y + 26, t); }
-  else drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0);
+  else if (!(G.level === 0 && !G.run.elderDone)) drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0);   // level 1's artifact only shows after the Elder has had you
   for (const p of w.pads) drawPad(p);
   for (let i = 0; i < G.trail.length; i++) { ctx.globalAlpha = i / G.trail.length * 0.5; ctx.fillStyle = '#fff2cc'; ctx.fillRect(Math.round(G.trail[i].x), Math.round(G.trail[i].y), 1, 1); }
   ctx.globalAlpha = 1;
   if (G.phase === 'dead') { const b = G.ball; if (G.phaseT < 0.4) drawBall({ x: b.x, y: b.y + G.phaseT * 30, vx: 0, vy: 0 }, t, 1 - G.phaseT * 2.2); }
   else if (G.phase !== 'draft') {
     CB.draw(ctx, t);
+    drawTrail(G.ball, dt);
     drawBall(G.ball, t, G.iframes > 0 && Math.floor(t * 18) % 2 ? 0.35 : 1);
     if (G.phase === 'play' && !grounded() && G.ball.slings > 0) {
       const r = 8 + Math.sin(t * 6) * 0.6; ctx.fillStyle = '#9ff4dc'; ctx.globalAlpha = 0.55;
@@ -2043,7 +2058,7 @@ function renderPlay(t, dt) {
   VX.draw(ctx, dt);
   ctx.restore();
   drawWorldLight(cx - sx, cy - sy);
-  VX.drawVignette(0.55 + (G.dark || 0) * 0.45);
+  VX.drawVignette(Math.max(0.45 + (G.tutorial ? 0.15 : Math.max(0, G.level) * 0.06), (G.dark || 0)));
   if (G.flashA > 0) { ctx.globalAlpha = Math.min(1, G.flashA); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
   if (G.aim) {
     ctx.strokeStyle = 'rgba(234,255,246,0.35)'; ctx.lineWidth = 1;

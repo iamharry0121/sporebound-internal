@@ -1,8 +1,4 @@
-/* =====================================================================
-   SPOREBOUND — procedural world generation (pure; shared with tools/)
-   Infinite worlds from seeded Perlin noise. Each level carves a guaranteed,
-   ledged path from the spawn to its artifact through the noise caves.
-   ===================================================================== */
+// world generation
 (function (root) {
 'use strict';
 const SB = root.SB;
@@ -78,11 +74,7 @@ function makeLevel(n, seedOverride) {
     segs.push({ x0, y0, x1, y1, minx: Math.min(x0, x1) - 4, maxx: Math.max(x0, x1) + 4, miny: Math.min(y0, y1) - 4, maxy: Math.max(y0, y1) + 4 });
   }
   const R_PATH = 2.6;
-  /* floating islands: each one is a falloff mask shaped by low-frequency noise. The top is a
-     1D Perlin line (gently rolling grass) with rounded shoulders; the underside is a round,
-     chunky bowl (not a spike) whose depth wobbles with its own slow noise. Some islands get a
-     shallow basin that holds a pool. Cells are small so a screen always shows several islands,
-     and neighbours that overlap simply merge into one bigger landmass. */
+  // floating islands
   const ICW = 19, ICH = 12;           // tight grid: islands a short hop apart, like a hand-built room
   const density = 0.95 - prog * 0.06;
   const islandCache = new Map();
@@ -117,8 +109,7 @@ function makeLevel(n, seedOverride) {
     }
     return false;
   };
-  /* extra islands placed by the level itself: under the spawn, under the artifact, and as
-     footholds wherever the path would otherwise cross open sky. Same shape as natural ones. */
+  // extra islands for footing
   const extras = new Map();
   const addIsland = (cx, top, a, b) => {
     const I = { cx, cy: top + 1, a, b, p: 2.2, amp: 0.6, basin: false, id: 900 + extras.size * 7 };
@@ -179,9 +170,7 @@ function makeLevel(n, seedOverride) {
       }
     }
   }
-  /* stepping stones: sweep a loose grid around the route and drop a small chunky ledge into any
-     pocket of open sky with no land within a short hop, so every screen reads as a run of
-     reachable ledges instead of a few far-apart landmasses */
+  // stepping stones
   {
     const bx0 = Math.min(...pts.map(p => p[0])) - 14, bx1 = Math.max(...pts.map(p => p[0])) + 14;
     const by0 = Math.min(...pts.map(p => p[1])) - 12, by1 = Math.max(...pts.map(p => p[1])) + 12;
@@ -212,8 +201,7 @@ function makeLevel(n, seedOverride) {
     }
     return false;
   }
-  /* terrain after the path is carved: drop slivers, then drop crumbs in two passes (memoized),
-     so nothing small and floating is left hanging beside the path */
+  // clean up small floating bits
   const s1Memo = new Map(), s2Memo = new Map();
   const memo = (M, k, f) => { let v = M.get(k); if (v === undefined) { v = f(); if (M.size > 300000) M.clear(); M.set(k, v); } return v; };
   const stage1 = (x, y) => memo(s1Memo, x * 4194304 + y, () => {
@@ -236,9 +224,7 @@ function makeLevel(n, seedOverride) {
     if (solidAfterCarve(x, y)) return '#';
     return wallStep(x, y) ? '-' : '.';
   }
-  /* island tops get a lip: a short branch sticking out past the edge. It's one-way, so a fling
-     up past the island's rounded underside still catches it, instead of bonking the rock and
-     falling back down */
+  // branch lips on island edges
   const stepMemo = new Map();
   function wallStep(x, y) {
     return memo(stepMemo, x * 4194304 + y, () => {
@@ -283,9 +269,7 @@ function makeLevel(n, seedOverride) {
   }
 
   const chunks = new Map();
-  /* rivals that guard the way: placed beside the path itself (3 on the first level, up to 11
-     on the last), so you always meet them. Level 1 introduces the shroomling, level 2 the driftcap,
-     level 3 the burrowcap. */
+  // guards along the route
   const ambush = new Map();
   let apothecary = null;
   {
@@ -323,11 +307,7 @@ function makeLevel(n, seedOverride) {
       }
     }
   }
-  /* ---------- scenery placement ----------
-     Every prop is checked against its real footprint: the pixels of its base (measured from the
-     sprite) must stand on flat ground at one height, the whole picture plus a tile of headroom must
-     be clear of terrain and water, and props never overlap each other, the big caps, the spawn or
-     the artifact. Each 8-tile stretch of ground holds at most one prop, so they never crowd. */
+  // scenery placement
   const DECO_FOOT = { rockS: [0, 27], rockM: [2, 52], rockMoss: [0, 63], rockBig: [0, 99], tree: [38, 68], pillarA: [0, 27], pillarB: [0, 25] };
   const DECO_KINDS = ['rockS', 'rockM', 'rockMoss', 'tree', 'pillarA', 'pillarB', 'rockBig', 'rockS', 'rockMoss'];
   const DCELL = 8, SINK = 3;
@@ -398,9 +378,7 @@ function makeLevel(n, seedOverride) {
       if (cap) c.caps.push({ tx: cap.tx, ty: cap.ty });
       const d = decoAt(Math.floor(x / DCELL), y);
       if (d && d.x === x) c.deco.push([d.kind, d.l, d.t]);          // props carry their exact pixel position
-      /* rivals: shroomlings walk flat ground, driftcaps float above solid tops, burrowcaps lie under
-         flat ground (from level 3). None near the
-         spawn (a moment to breathe) or right on the artifact. More of them deeper into the story. */
+      // rival spawns
       let underCap = false; for (let qy = y - 1; qy <= y + 1 && !underCap; qy++) for (let qx = x - 4; qx <= x + 3; qx++) if (capAt(qx, qy)) { underCap = true; break; }
       const he = hash2(x, y, seed + 404), far = Math.hypot(x, y) > 22 && Math.hypot(x - ax, y - ay) > 7 && !underCap;
       const guard = underCap ? null : ambush.get(x + ',' + y);
@@ -438,10 +416,7 @@ function makeLevel(n, seedOverride) {
 }
 
 
-/* ---------- the Garden of Rebirth: a hand-shaped final map ----------
-   A long, calm valley boxed in by cliffs, with terraces and a raised mound in the middle where the
-   masked figure waits. No water, no rivals. Big blue caps, a sky full of fireflies and a few
-   floating islets to bounce up to. The game plants a glowcap for every spore you left behind. */
+// garden of rebirth
 const GARDEN_TERRACES = [[-64, -44, 0], [-44, -30, -1], [-30, -16, 0], [-16, -6, -2], [-6, 7, -3], [7, 16, -2], [16, 30, -1], [30, 46, 0], [46, 64, -2]];
 const GARDEN_ISLETS = [[-37, -8, 5, 2], [-22, -12, 4, 2], [-8, -15, 4, 2], [22, -11, 5, 2], [38, -14, 4, 2], [52, -10, 4, 2]];
 function makeGarden() {

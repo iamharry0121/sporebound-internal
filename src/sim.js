@@ -1,7 +1,4 @@
-/* =====================================================================
-   SPOREBOUND — simulation (pure: no drawing, no audio).
-   Shared by the game (src/game.js) and the course solver (tools/solve.js).
-   ===================================================================== */
+// simulation
 (function (root) {
 'use strict';
 const VW = 640, VH = 400, TS = 16, COLS = 40, ROWS = 25;
@@ -25,12 +22,7 @@ const SPR = {
 const CAP_POLY = [[0, 30], [28, 0], [36, 0], [68, 14], [62, 22], [12, 36]];
 const CAP_STEM = [[35, 34], [35, 56]];
 
-/* ---------------------------------------------------------------------
-   COURSE — 9 holes on a 40×25 grid of 16px tiles.
-     #  bog soil      -  branch (one-way)     ~  water (made by water(row))
-     S  tee           G  cup                  *  firefly       M  big mushroom (bouncy cap)
-   extra objects per hole: posts [{x,top}], swings [{x,y,len,amp,speed,phase}], deco [[sprite,x,y]]
-   --------------------------------------------------------------------- */
+// course
 function build(fn) {
   const g = [...Array(ROWS)].map(() => Array(COLS).fill('.'));
   const api = {
@@ -116,9 +108,7 @@ const HOLES = [
     deco: [['rockBig', 33, 5], ['tree', 1, 16]] },
 ];
 
-/* ---------------------------------------------------------------------
-   WORLD
-   --------------------------------------------------------------------- */
+// world
 /* run-wide modifiers set by mutations (defaults = no mutation) */
 const DEFAULT_MODS = { grav: 1, power: 1, padPower: 1, padSize: 1, soilE: 0, grip: 1, skips: 0, homing: false };
 
@@ -196,9 +186,7 @@ function growPad(w, x, y) {
   return pad;
 }
 
-/* ---------------------------------------------------------------------
-   BALL PHYSICS
-   --------------------------------------------------------------------- */
+// ball physics
 function makeBall(x, y) { return { x, y, vx: 0, vy: 0, grounded: false, restT: 0, t: 0, padCombo: 0, skips: 0, jumps: 0, coyote: 0, move: 0 }; }
 
 function resolve(b, nx, ny, pen, e, svx, svy, minOut, ev, kind, ref) {
@@ -257,9 +245,7 @@ function stepBall(w, b, dt, ev) {
   for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
     const c = tileAt(w, tx, ty);
     if (c === '#') {
-      /* two strips, each stretched along one axis only: floors stay seamless sideways and walls
-         stay seamless vertically, but an inside corner's empty tile is never covered (stretching
-         both ways at once used to shove the spore 16px up into the rock in low notches) */
+      // edge strips
       const x0 = tx * TS, y0 = ty * TS, x1 = x0 + TS, y1 = y0 + TS, e = Math.min(0.88, P.E_GROUND + m.soilE);
       collideRect(b, isSolid(w, tx - 1, ty) ? x0 - TS : x0, y0, isSolid(w, tx + 1, ty) ? x1 + TS : x1, y1, e, ev, 'soil');
       collideRect(b, x0, isSolid(w, tx, ty - 1) ? y0 - TS : y0, x1, isSolid(w, tx, ty + 1) ? y1 + TS : y1, e, ev, 'soil');

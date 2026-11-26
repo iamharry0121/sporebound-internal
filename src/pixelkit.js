@@ -1,10 +1,4 @@
-/* Sporebound pixel kit: builds small shaded pixel-art sprites from shapes, in code.
-   shape(x, y) gets a pixel centre and returns a material key (or 0 for empty). The kit then
-   shades every material the same way, so all the creatures share one look:
-     - a 1px dark outline around the silhouette
-     - a light rim on top-left edges, a dark rim on bottom-right edges
-     - a darker band over the lower part of each material
-   paint(put) adds details (eyes, spots, legs) on top. Everything here is original art. */
+// pixel kit
 (function () {
 'use strict';
 const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];

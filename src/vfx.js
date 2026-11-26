@@ -1,12 +1,4 @@
-/* Sporebound — visual effects layer.
-   The look is built from a handful of techniques used together everywhere:
-   - sparks: streaks that fly along their velocity, curve, shrink and burn out, with a glow at the head
-   - light: every level sits a little deeper in the dark than the last. A darkness layer is cut away
-     in stepped pixel discs around everything that glows (you, fireflies, glowcaps, rivals, spores),
-     and those lights bloom softly over the scene in their own colour
-   - camera trauma: shake that eases out smoothly instead of jittering, plus kicks in a direction
-   - afterimages behind a fast spore, landing rings, a vignette, and an iris wipe between levels
-   Pure canvas 2D, no images. */
+// visual effects
 (function () {
 'use strict';
 window.makeVFX = function (V) {
