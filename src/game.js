@@ -201,7 +201,7 @@ const AU = {
     if (this.track) { this.track.muted = m; if (!m) this.track.play().catch(() => { }); }
   },
   /* the soundtrack: Ogg Opus where supported, MP3 fallback (older Safari) */
-  MUSIC_VOL: 0.42,
+  get MUSIC_VOL() { return G.fxMax ? 0.55 : 0.42; },
   startMusic() {
     const a = this.track = new Audio();
     const ogg = a.canPlayType('audio/ogg; codecs="opus"');
@@ -582,7 +582,7 @@ const RARITY = [
   { name: 'Epic', color: '#c9a2ff', mid: '#6a4c9c', deep: '#211736', w: 7 },
   { name: 'Anomaly', color: '#ff8fd8', mid: '#8c3f78', deep: '#2a1028', w: 2.5 },
 ];
-const G = { ts: 1,
+const G = { ts: 1, fxMax: (() => { try { return localStorage.getItem("sporebound_fx") === "max"; } catch (e) { return false; } })(),
   state: 'load', mode: 'story', w: null, ball: null, phase: 'play', phaseT: 0, roomT: 0, particles: [], popups: [], fx: [], orbs: [],
   aim: null, kbAim: { a: 40, p: 0.6, on: false }, level: 0, run: null, draft: null, lastSafe: null, safeT: 0,
   time: 0, flies: 0, fade: 1, endT: 0, best: null, secondWindUsed: false, kbDraft: false, sinkX: 0, sinkY: 0,
@@ -766,7 +766,7 @@ function startLevel(n) {
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
   G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.stunned = false; G.secondWindUsed = false; G.roomSpores = 0;
-  G.oracle = null; G.oracleNext = 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
+  G.oracle = null; G.oracleNext = G.fxMax ? 3.2 : 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = Math.max(0, n) / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
   chunkCache.clear();
@@ -824,6 +824,7 @@ screen.addEventListener('pointerdown', e => {
     if (Math.abs(p.y - SENS_ROW.y) < 9 && Math.abs(p.x - SENS_ROW.r) < 14) { setSens(1); return; }
     if (Math.abs(p.y - MENU_ROW.y - 4) < 9 && Math.abs(p.x - VW / 2) < 70) { toMenu(); return; }
     if (Math.abs(p.y - FULL_ROW.y - 4) < 9 && Math.abs(p.x - VW / 2) < 70) { toggleFull(); return; }
+    if (Math.abs(p.y - FX_ROW.y - 4) < 9 && Math.abs(p.x - VW / 2) < 70) { toggleFx(); return; }
     G.paused = false; return;
   }
   if (G.phase === 'cleared') { if (G.phaseT > 1.2) nextLevel(); return; }
@@ -900,6 +901,7 @@ window.addEventListener('keydown', e => {
     else if (e.code === 'ArrowRight' || e.code === 'KeyD') setSens(1);
     else if (e.code === 'KeyQ') toMenu();
     else if (e.code === 'KeyF') toggleFull();
+    else if (e.code === 'KeyX') toggleFx();
     else if (go) G.paused = false;
     return;
   }
@@ -933,7 +935,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; i
 const SENS = [0.6, 0.8, 1, 1.25, 1.6];
 let sensI = (() => { try { const v = +localStorage.getItem('sporebound_sens'); return v >= 0 && v < SENS.length && localStorage.getItem('sporebound_sens') !== null ? v : 2; } catch (e) { return 2; } })();
 function setSens(d) { sensI = Math.max(0, Math.min(SENS.length - 1, sensI + d)); try { localStorage.setItem('sporebound_sens', String(sensI)); } catch (e) { } AU.tick(); }
-const SENS_ROW = { y: 206, l: VW / 2 - 50, r: VW / 2 + 50 }, MENU_ROW = { y: 232 }, FULL_ROW = { y: 250 };
+const SENS_ROW = { y: 206, l: VW / 2 - 50, r: VW / 2 + 50 }, MENU_ROW = { y: 232 }, FULL_ROW = { y: 250 }, FX_ROW = { y: 268 };
 function toMenu() { G.paused = false; G.shop = null; G.aim = null; G.kbAim.on = false; G.oracle = null; G.state = 'title'; G.menu = 0; AU.ui(); }
 function aimVector() {
   const a = G.aim, dx = a.sx - a.x, dy = a.sy - a.y, d = Math.hypot(dx, dy);
@@ -953,7 +955,7 @@ function fling(vx, vy, p) {
   b.vx = vx; b.vy = vy; b.t = 0; b.restT = 0; b.padCombo = 0; b.coyote = 0;
   if (p >= 0.2) tutCount();
   AU.shoot(p);
-  { const back = Math.atan2(-vy, -vx); VX.sparkBurst(b.x, b.y, 6 + Math.round(p * 6), { angle: back, spread: 1.1, speed: 120 + p * 140, col: '#ffe6a8', life: 0.28 }); VX.ring(b.x, b.y, 10 + p * 10, { flat: 1, speed: 90 }); }
+  { const back = Math.atan2(-vy, -vx); VX.sparkBurst(b.x, b.y, 6 + Math.round(p * 6), { angle: back, spread: 1.1, speed: 120 + p * 140, col: '#ffe6a8', life: 0.28 }); VX.ring(b.x, b.y, 10 + p * 10, { flat: 1, speed: 90 }); if (G.fxMax) VX.kick(0.04 + p * 0.08, -vx / 500, -vy / 500); }
   if (air) { b.slings = Math.max(0, (b.slings || 0) - 1); fx('sparkG', b.x, b.y, { sc: 0.9 }); burst(b.x, b.y, 6, { color: ['#9ff4dc', '#c8fff0'], speed: 70, life: 0.35 }); return; }
   resetAirCharges();
   fx('dust', b.x, b.y + 2, { sc: 0.8 });
@@ -1143,7 +1145,7 @@ function respawn() {
   if (G.oracleNext > 1e8) G.oracleNext = G.roomT + 6;
   G.phase = 'play'; G.trail = [];
   AU.pop(); fx('warp', G.ball.x, G.ball.y, { sc: 0.7 });
-  if (!G.oracle && Math.random() < 0.2) G.oracleNext = Math.min(G.oracleNext, G.roomT + 0.9);
+  if (!G.oracle && Math.random() < (G.fxMax ? 0.5 : 0.2)) G.oracleNext = Math.min(G.oracleNext, G.roomT + 0.9);
 }
 function lostInDark() {
   const R = G.run; let cost = Math.round(15 * R.splashCost);
@@ -1479,7 +1481,7 @@ function updateOracle(dt) {
     const o = G.oracle; o.t += dt;
     const n = Math.min(o.line.length, Math.floor(Math.max(0, o.t - 0.45) * 26));
     if (n > o.chars) { if (n % 2 === 0 && o.line[n - 1] !== ' ') AU.murmur(); o.chars = n; }
-    if (o.t > o.dur) { G.oracle = null; G.oracleNext = G.roomT + 22 + Math.random() * 16; }
+    if (o.t > o.dur) { G.oracle = null; G.oracleNext = G.roomT + (G.fxMax ? 12 + Math.random() * 12 : 22 + Math.random() * 16); }
   } else if (G.phase === 'play' && G.roomT > G.oracleNext) summonOracle();
 }
 function drawHooded(x, y, t) {
@@ -1940,9 +1942,9 @@ function visibleChunks(fn) {
 }
 function updateCamera(dt) {
   if (G.lockCam) return;                     // photo mode can frame a shot by hand
-  const b = G.ball, look = Math.max(-50, Math.min(50, b.vx * 0.2));
-  const tx = b.x - VW / 2 + look, ty = b.y - VH * 0.55 + Math.max(-24, Math.min(36, b.vy * 0.07));
-  const k = Math.min(1, dt * 3.6);
+  const b = G.ball, M = G.fxMax, look = M ? Math.max(-80, Math.min(80, b.vx * 0.35)) : Math.max(-50, Math.min(50, b.vx * 0.2));
+  const tx = b.x - VW / 2 + look, ty = b.y - VH * 0.55 + (M ? Math.max(-40, Math.min(60, b.vy * 0.12)) : Math.max(-24, Math.min(36, b.vy * 0.07)));
+  const k = Math.min(1, dt * (M ? 5 : 3.6));
   G.cam.x += (tx - G.cam.x) * k; G.cam.y += (ty - G.cam.y) * k;
 }
 function drawWorldBackground(t) {
@@ -2103,7 +2105,7 @@ function renderPlay(t, dt) {
   ctx.restore();
   drawWorldLight(cx - sx, cy - sy);
   VX.drawVignette(Math.max(0.45 + (G.tutorial ? 0.15 : Math.max(0, G.level) * 0.06), (G.dark || 0)));
-  if (G.flashA > 0) { ctx.globalAlpha = Math.min(0.35, G.flashA * 0.5); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
+  if (G.flashA > 0) { ctx.globalAlpha = G.fxMax ? Math.min(1, G.flashA) : Math.min(0.35, G.flashA * 0.5); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
   if (G.aim) {
     ctx.strokeStyle = 'rgba(234,255,246,0.35)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(G.aim.sx + 0.5, G.aim.sy + 0.5); ctx.lineTo(G.aim.x + 0.5, G.aim.y + 0.5); ctx.stroke();
@@ -2162,7 +2164,7 @@ function renderPlay(t, dt) {
   if (G.shop) renderShop(t);
   if (G.paused) {
     ctx.fillStyle = 'rgba(6,16,18,0.7)'; ctx.fillRect(0, 0, VW, VH);
-    membrane(VW / 2 - 90, 140, 180, 146, 14, { dots: 8 });
+    membrane(VW / 2 - 90, 140, 180, 164, 14, { dots: 8 });
     text('Paused', VW / 2, 150, 2, '#9ff4dc', 'center');
     text(G.touch ? 'Tap to resume' : 'Esc to resume', VW / 2, 176, 1, MEM.dim, 'center');
     const ry = SENS_ROW.y;
@@ -2172,9 +2174,14 @@ function renderPlay(t, dt) {
     const row = (s, y, col) => { const w = textWidth(s) + 14; pill(VW / 2 - w / 2, y - 3, w); text(s, VW / 2, y, 1, col, 'center'); };
     row(G.touch ? 'Main menu' : 'Q  main menu', MENU_ROW.y, '#ffe2a8');
     row((G.touch ? '' : 'F  ') + (document.fullscreenElement ? 'exit fullscreen' : 'fullscreen'), FULL_ROW.y, MEM.text);
-    text(AU.muted ? 'M  sound off' : 'M  sound on', VW / 2, 268, 1, MEM.dim, 'center');
+    row((G.touch ? '' : 'X  ') + (G.fxMax ? 'effects: max' : 'effects: calm'), FX_ROW.y, G.fxMax ? '#ffb0c8' : MEM.text);
+    text(AU.muted ? 'M  sound off' : 'M  sound on', VW / 2, 286, 1, MEM.dim, 'center');
     if (!G.touch) drawControls();
   }
+}
+function toggleFx() {
+  G.fxMax = !G.fxMax; AU.ui(); AU.fadeTo(AU.MUSIC_VOL, 0.4);
+  try { localStorage.setItem('sporebound_fx', G.fxMax ? 'max' : 'calm'); } catch (e) { }
 }
 function toggleFull() {
   try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { }); } catch (e) { }
