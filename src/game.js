@@ -766,7 +766,7 @@ function startLevel(n) {
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
   G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.stunned = false; G.secondWindUsed = false; G.roomSpores = 0;
-  G.oracle = null; G.oracleNext = G.fxMax ? 3.2 : 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
+  G.bestD = 1e9; G.lostT = 0; G.oracle = null; G.oracleNext = G.fxMax ? 3.2 : 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = Math.max(0, n) / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
   chunkCache.clear();
@@ -1448,15 +1448,15 @@ function buildMaskPortrait() {
 }
 let maskPortrait = null;
 const WHISPERS = {   // always left/right/up/down from where you are, never "behind": your facing flips too often for that to mean anything
-  right: ['Your path lies to the right.', 'Rightward, little one.', 'What you seek waits to the right.', 'Go right. Keep going.', 'The way bends right.'],
-  left: ['Your path lies to the left.', 'Leftward, little one.', 'What you seek waits to the left.', 'Go left. Keep going.', 'The way bends left.'],
-  up: ['Your path requires an ascent.', 'Look up. The way is above you.', 'Climb, little one. The light rests high.', 'What you seek waits above you.', 'Rise.'],
-  down: ['Your path requires a descent.', 'The way lies below you.', 'Descend, little one. But mind the water.', 'What you seek is beneath you.', 'Lower. Lower still.'],
-  near: ['You are close. So very close.', 'It is right before you.', 'Reach out. It is almost yours.'],
+  right: ['Go right.', 'Rightward, little one.', 'The way bends right.'],
+  left: ['Go left.', 'Leftward, little one.', 'The way bends left.'],
+  up: ['Go up.', 'Climb, little one.', 'Rise.'],
+  down: ['Go down.', 'Descend, little one.', 'Lower still.'],
+  near: ['So close.', 'Right before you.', 'Almost yours.'],
   'up+right': ['Up, and to the right.', 'Climb, then go right.'], 'up+left': ['Up, and to the left.', 'Climb, then go left.'],
   'down+right': ['Down, and to the right.', 'Descend, then go right.'], 'down+left': ['Down, and to the left.', 'Descend, then go left.'],
 };
-const FAR = [[1100, 'It is far, far away.'], [550, 'It is a long way still.'], [250, 'Not far now.'], [0, 'It is close.']];
+const FAR = [[1100, 'Far.'], [550, 'Still a way.'], [250, 'Not far.'], [0, 'Close.']];
 function whisperDirection() {
   const b = G.ball, g = G.w.goal, dx = g.x - b.x, dy = g.y - b.y;
   if (Math.hypot(dx, dy) < 70) return 'near';
@@ -1742,7 +1742,13 @@ const HAND = ['..##.....', '.#ww#....', '.#ww#....', '.#ww###..', '.#wwwww##', '
 /* while the hooded one gives directions, a pale arrow circles the spore and points at the artifact */
 let guideA = 0;
 function drawGuide(t, dt) {
-  const on = G.oracle && G.oracle.guide && G.phase === 'play' && G.ball && G.w && G.w.goal;
+  let on = G.oracle && G.oracle.guide && G.phase === 'play' && G.ball && G.w && G.w.goal;
+  if (G.phase === 'play' && G.ball && G.w && G.w.goal && !G.w.garden) {      // lost players get the arrow without asking
+    const d = Math.hypot(G.w.goal.x - G.ball.x, G.w.goal.y - G.ball.y);
+    const gk = Math.round(G.w.goal.x) + ',' + Math.round(G.w.goal.y); if (G.bestK !== gk) { G.bestK = gk; G.bestD = 1e9; }
+    if (!(G.bestD < 1e9) || d < G.bestD - 40) { G.bestD = d; G.lostT = 0; } else G.lostT = (G.lostT || 0) + dt;
+    if ((G.lostT > 15 || d > G.bestD + 320) && canListen()) on = true;
+  }
   guideA = Math.max(0, Math.min(1, guideA + (on ? dt * 3 : -dt * 1.5)));
   if (guideA <= 0 || !G.ball || !G.w || !G.w.goal) return;
   const b = G.ball, g = G.w.goal, dx = g.x - b.x, dy = g.y - b.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
