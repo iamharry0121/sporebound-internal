@@ -340,6 +340,14 @@ function buildCaches(w) {
     }
   }
 }
+const GROUPS = [
+  { id: 'hardy', col: '#e0564c', ids: ['membrane', 'strand', 'secondwind', 'sticky'] },
+  { id: 'swift', col: '#4aa8ff', ids: ['stem', 'feather', 'wing', 'springcap', 'rubber'] },
+  { id: 'venom', col: '#b46ae0', ids: ['rapid', 'potent', 'thorns', 'devour'] },
+  { id: 'attuned', col: '#ffa040', ids: ['hydro', 'undertow', 'kin', 'lure', 'truesight', 'homing'] },
+];
+const groupCount = (R, g) => R ? g.ids.reduce((n, id) => n + (R.owned[id] || 0), 0) : 0;
+const swiftN = () => groupCount(G.run, GROUPS[1]);
 const MUTATIONS = [
   { id: 'membrane', name: 'Thick Membrane', r: 0, max: 3, icon: 'shield', desc: 'Splashes and falls cost 20% less DNA.', apply: R => { R.splashCost *= 0.8; } },
   { id: 'springcap', name: 'Springy Caps', r: 0, max: 3, icon: 'glow', desc: 'Big mushrooms launch you 15% harder.', apply: R => { R.mods.padPower *= 1.15; } },
@@ -441,6 +449,15 @@ function drawDNABar(t) {
     const pulse = low && Math.sin(t * 6) > 0;
     pxRound(ctx, I.x, I.y, I.w, I.h, 4, pulse ? '#7a2a3a' : '#1f6f5e', top);
     pxRound(ctx, I.x + 2, I.y, I.w - 4, I.h, 2, pulse ? '#c4505e' : '#3fae84', top);
+    if (!pulse) {                        // each mutation recolours a band of the strand, grouped from the bottom up
+      const slot = I.h / 14; let yb = I.y + I.h - 2;
+      for (const g of GROUPS) {
+        const n = groupCount(R, g); if (!n) continue;
+        const y0 = Math.max(I.y + top, Math.round(yb - n * slot));
+        if (y0 < yb) { ctx.globalAlpha = 0.85; ctx.fillStyle = g.col; ctx.fillRect(I.x + 2, y0, I.w - 4, Math.round(yb - y0)); ctx.globalAlpha = 1; }
+        yb -= n * slot;
+      }
+    }
     for (let y = I.y + top; y < I.y + I.h - 1; y += 2) {
       const ph = (y - t * 26) * 0.2, cx = I.x + I.w / 2 - 0.5;
       const a = Math.round(cx + Math.sin(ph) * 3), b = Math.round(cx - Math.sin(ph) * 3);
@@ -709,17 +726,44 @@ function renderShop(t) {
 }
 /* high-grade mutations and segments show up on Puff */
 const PUFF_MODS = [
-  { id: 'phase', seg: true, slot: 'eye' }, { id: 'pulse', seg: true, slot: 'top' }, { id: 'homing', slot: 'aura' }, { id: 'undertow', slot: 'back' },
-  { id: 'anchor', seg: true, slot: 'feet' }, { id: 'cloud', seg: true, slot: 'aura' }, { id: 'wing', slot: 'back' }, { id: 'hydro', slot: 'aura' },
-  { id: 'truesight', slot: 'eye' }, { id: 'devour', slot: 'top' },
+  { id: 'phase', seg: true, slot: 'eye' }, { id: 'pulse', seg: true, slot: 'top' },
+  { id: 'anchor', seg: true, slot: 'feet' }, { id: 'cloud', seg: true, slot: 'aura' },
 ];
 function puffMods() {
   const R = G.run, used = {}, out = []; if (!R) return out;
   for (const m of PUFF_MODS) if (!used[m.slot] && (m.seg ? R.segs.includes(m.id) : R.owned[m.id])) { used[m.slot] = 1; out.push(m.id); }
   return out;
 }
+function drawGroupMods(b, t) {
+  const R = G.run, x = Math.round(b.x), y = Math.round(b.y), P = (px, py, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(px), Math.round(py), 1, 1); };
+  const tier = n => n >= 4 ? 3 : n >= 2 ? 2 : n;
+  const hd = tier(groupCount(R, GROUPS[0])), sw = Math.min(3, swiftN()), vn = tier(groupCount(R, GROUPS[2])), at = tier(groupCount(R, GROUPS[3]));
+  if (at) {                                       // attuned: a warm rim glow and an orbiting mote
+    ctx.globalAlpha = 0.25 + at * 0.15;
+    for (let a = 0; a < 32; a++) { const r = a / 32 * Math.PI * 2; P(x + Math.cos(r) * 7, y + Math.sin(r) * 7, a % 2 ? '#e8903e' : '#ffb35c'); }
+    ctx.globalAlpha = 1; const m = t * 2.2; P(x + Math.cos(m) * 10, y + Math.sin(m) * 6 - 2, '#ffe2a8');
+  }
+  if (hd) {                                       // hardy: a red rind around the lower shell
+    const span = [0.5, 0.9, 1.25][hd - 1];
+    for (let a = -span; a <= span; a += 0.12) { const r = Math.PI / 2 + a; P(x + Math.cos(r) * 6.2, y + Math.sin(r) * 6.2, Math.abs(a) > span - 0.2 ? '#a83a34' : '#7a2a2a'); }
+    if (hd > 2) { P(x - 4, y + 4, '#ffb0a0'); P(x + 4, y + 4, '#ffb0a0'); }
+  }
+  if (sw) {                                       // swift: a black implant down the back, a green light per mutation
+    const back = -(Math.sign(b.vx) || G.facing || 1), sx = k => x + back * k;
+    for (const [k, dy] of [[5, -4], [6, -3], [6, -2], [6, -1], [6, 0], [6, 1], [5, 2]]) { P(sx(k), y + dy, '#0c0f0c'); P(sx(k - 1), y + dy, '#2a302a'); }
+    [[6, -2], [6, 0], [5, 2]].slice(0, sw).forEach(([k, dy], i) => P(sx(k), y + dy, G.od > 0 || Math.sin(t * 3 - i) > -0.6 ? '#7dff3a' : '#3a7a20'));
+  }
+  if (vn) {                                       // venom: toxin dripping off the bottom
+    [[-3, 3], [1, 5], [3, 2]].slice(0, vn).forEach(([dx, n], i) => {
+      const len = Math.round(n * (0.6 + 0.4 * Math.sin(t * 2 + i * 1.7)));
+      for (let k = 0; k < len; k++) P(x + dx, y + 6 + k, k < len - 1 ? '#b46ae0' : '#e2b0ff');
+    });
+    P(x - 4, y - 2, '#c88aff'); if (vn > 1) P(x + 4, y - 1, '#c88aff');
+  }
+}
 function drawPuffMods(b, t, top) {
   const x = Math.round(b.x), y = Math.round(b.y), P = (px, py, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(px), Math.round(py), 1, 1); };
+  drawGroupMods(b, t);
   for (const id of puffMods()) {
     if (id === 'wing') { const f = Math.sin(t * 9) > 0 ? 1 : 0; for (const s of [-1, 1]) { P(x + s * 7, y - 2 - f, '#1a1424'); P(x + s * 8, y - 3 - f, '#c9a2ff'); P(x + s * 9, y - 3 - f, '#e6d8ff'); P(x + s * 8, y - 2 - f, '#c9a2ff'); P(x + s * 10, y - 4 - f, '#c9a2ff'); } }
     else if (id === 'undertow') for (const s of [-1, 1]) for (let k = 0; k < 4; k++) P(x + s * (6 + k * 0.6) + Math.sin(t * 4 + k) * 0.8, y + 2 + k, k < 2 ? '#7fc8ff' : '#3f7fb0');
@@ -766,7 +810,7 @@ function startLevel(n) {
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
   G.phase = 'play'; G.phaseT = 0; G.roomT = 0; G.particles = []; G.popups = []; G.fx = []; G.orbs = []; G.trail = [];
   G.aim = null; G.kbAim.on = false; G.state = 'play'; G.fade = 1; G.paused = false; G.shop = null; G.anchorT = 0; G.stunned = false; G.secondWindUsed = false; G.roomSpores = 0;
-  G.bestD = 1e9; G.lostT = 0; G.oracle = null; G.oracleNext = G.fxMax ? 3.2 : 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
+  G.bestD = 1e9; G.lostT = 0; G.od = 0; G.odSlow = 0; G.odTrail = []; G.oracle = null; G.oracleNext = G.fxMax ? 3.2 : 7; G.sprouts = []; G.cine = 0; G.cineText = null; G.facing = Math.sign(G.w.goal.x - G.w.start.x) || 1; G.askCd = 0;
   G.cam.x = G.ball.x - VW / 2; G.cam.y = G.ball.y - VH * 0.55;
   G.prog = Math.max(0, n) / (LEVELS - 1); CB.reset(); G.deadHold = 0; G.lockCam = false;
   chunkCache.clear();
@@ -956,6 +1000,7 @@ function fling(vx, vy, p) {
   if (p >= 0.2) tutCount();
   AU.shoot(p);
   { const back = Math.atan2(-vy, -vx); VX.sparkBurst(b.x, b.y, 6 + Math.round(p * 6), { angle: back, spread: 1.1, speed: 120 + p * 140, col: '#ffe6a8', life: 0.28 }); VX.ring(b.x, b.y, 10 + p * 10, { flat: 1, speed: 90 }); if (G.fxMax) VX.kick(0.04 + p * 0.08, -vx / 500, -vy / 500); }
+  if (air && swiftN() >= 3) { G.od = 3; G.odSlow = 0.7; G.odTrail = []; AU.reveal(); }
   if (air) { b.slings = Math.max(0, (b.slings || 0) - 1); fx('sparkG', b.x, b.y, { sc: 0.9 }); burst(b.x, b.y, 6, { color: ['#9ff4dc', '#c8fff0'], speed: 70, life: 0.35 }); return; }
   resetAirCharges();
   fx('dust', b.x, b.y + 2, { sc: 0.8 });
@@ -1028,6 +1073,7 @@ function fixedUpdate(dt) {
   G.phaseT += dt;
   for (const p of w.pads) { if (p.grow < 1) p.grow = Math.min(1, p.grow + dt * 1.8); if (p.squish > 0) p.squish = Math.max(0, p.squish - dt * 3.5); }
   for (const c of w.caps) if (c.squish > 0) c.squish = Math.max(0, c.squish - dt * 3.5);
+  if (G.od > 0) G.od -= dt;
   if (G.phase === 'dead' && G.prevPhase !== 'dead') plantSprout(b.x, b.y - 4);
   G.prevPhase = G.phase; updateSprouts(dt); if (G.sproutMsg > 0) G.sproutMsg -= dt;
   R.dnaShown += (R.dna - R.dnaShown) * Math.min(1, dt * (R.dna > R.dnaShown ? 3 : 10));
@@ -1140,6 +1186,7 @@ function deathRoll() {
   popup(`No mutation this time. Next death: ${Math.round(DRY_ODDS[Math.min(R.dry, 2)] * 100)}%`, G.ball.x, G.ball.y - 22, '#c2bba8');
 }
 function respawn() {
+  G.od = 0; G.odSlow = 0;
   G.stunned = false; G.cine = 0; G.cineText = null;
   G.ball = makeBall(G.lastSafe.x, G.lastSafe.y); resetAirCharges(); G.iframes = 1.6;
   if (G.oracleNext > 1e8) G.oracleNext = G.roomT + 6;
@@ -1296,6 +1343,7 @@ function pickCard(i) {
   const m = D.cards[i], R = G.run;
   D.picked = i; D.pickT = 0; AU.cardPick();
   m.apply(R); R.owned[m.id] = (R.owned[m.id] || 0) + 1; if (!R.order.includes(m.id)) R.order.push(m.id);
+  if (swiftN() === 3 && GROUPS[1].ids.includes(m.id)) popup('Overdrive: fling in mid-air', G.ball.x, G.ball.y - 30, '#7dff3a');
   R.drafts++;
   Object.assign(G.w.mods, R.mods);
   AU.mutate(m.r);
@@ -1643,6 +1691,25 @@ function sporeSprite(rollQ, sqQ, lx, ly, eyes, mouth) {
   });
 }
 const PUFF_SPORES = ['#ffe6a8', '#f6ecd2', '#ffd27a'];
+const odTint = new WeakMap();
+function odHue(k) { const h = 190 + 160 * (0.5 - 0.5 * Math.cos(k)); return 'hsl(' + (h % 360) + ',70%,62%)'; }
+function tinted(spr, q) {          // a translucent colour-washed copy of Puff, 16 hue steps
+  let arr = odTint.get(spr); if (!arr) odTint.set(spr, arr = []);
+  if (!arr[q]) { const c = document.createElement('canvas'); c.width = spr.width; c.height = spr.height; const x = c.getContext('2d');
+    x.drawImage(spr, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.72; x.fillStyle = odHue(q / 16 * Math.PI * 2); x.fillRect(0, 0, c.width, c.height); arr[q] = c; }
+  return arr[q];
+}
+function drawOverdrive(b, spr, sqQ) {
+  const k = Math.min(1, G.od / 0.4), q = Math.floor((G.time * 1.6 % 1) * 16), oy = 8 + sqQ / 20 * 3;
+  const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, 46);   // green glow fading into the level
+  g.addColorStop(0, `rgba(110,255,70,${0.42 * k})`); g.addColorStop(0.5, `rgba(80,220,60,${0.16 * k})`); g.addColorStop(1, 'rgba(60,200,50,0)');
+  ctx.fillStyle = g; ctx.fillRect(b.x - 46, b.y - 46, 92, 92);
+  const tr = G.odTrail || (G.odTrail = []);
+  if (!tr.length || G.time - tr[tr.length - 1].t > 0.05) tr.push({ x: b.x, y: b.y, s: spr, q, t: G.time, oy });
+  while (tr.length && G.time - tr[0].t > 0.32) tr.shift();
+  for (const e of tr) PK.blit(ctx, tinted(e.s, e.q), 8, e.oy, e.x, e.y, false, 1, Math.max(0, 0.55 - (G.time - e.t) * 1.7) * k);
+  PK.blit(ctx, tinted(spr, q), 8, oy, b.x, b.y, false, 1, 0.82);
+}
 function drawBall(b, t, alpha = 1) {
   const sp = Math.hypot(b.vx || 0, b.vy || 0), air = !b.grounded && sp > 120;
   const stretch = air ? Math.min(0.16, sp / 2800) : 0, sq = Math.max(-0.2, Math.min(0.25, (b.land || 0) * 0.25 - stretch));
@@ -1652,7 +1719,8 @@ function drawBall(b, t, alpha = 1) {
   const eyes = hurt ? 'hurt' : aiming ? 'aim' : (t % 3.3) < 0.12 ? 'blink' : 'open';
   const spr = sporeSprite(rollQ, sqQ, lx, ly, eyes, sp > 330 ? 'o' : '-');
   if (sp > 300 && alpha === 1 && G.state === 'play' && G.phase === 'play' && (G.time - (b.ghostT || 0)) > 0.025) { b.ghostT = G.time; VX.ghost(spr, 8, 8 + sqQ / 20 * 3, b.x, b.y, 0.4); }
-  PK.blit(ctx, spr, 8, 8 + sqQ / 20 * 3, b.x, b.y, false, 1, alpha);
+  if (G.od > 0 && alpha === 1) drawOverdrive(b, spr, sqQ);
+  else PK.blit(ctx, spr, 8, 8 + sqQ / 20 * 3, b.x, b.y, false, 1, alpha);
   // every landing puffs warm spores out of the pore; a lazy wisp drifts up the rest of the time
   const top = b.y - 5.9 * (1 - sq) - 1;
   if ((b.land || 0) > 0.35 && !b._puffed && G.state === 'play') { b._puffed = true; burst(b.x, top, 6, { color: PUFF_SPORES, speed: 45, life: 0.7, g: -30, angle: -Math.PI / 2, spread: 1.8 }); }
@@ -2297,7 +2365,8 @@ function frame(now) {
   const cur = G.state === 'play' && G.phase === 'play' && !G.touch && !G.shop && !G.paused ? 'none' : '';
   if (screen.style.cursor !== cur) screen.style.cursor = cur;   // the toxin reticle replaces the cursor in play
   const airAim = G.state === 'play' && G.phase === 'play' && (G.aim || G.kbAim.on) && G.ball && !grounded();
-  G.ts += ((airAim ? 0.3 : 1) - G.ts) * Math.min(1, dt * 14);
+  if (G.odSlow > 0 && !G.paused) G.odSlow -= dt;
+  G.ts += ((airAim ? 0.3 : G.odSlow > 0 ? 0.5 : 1) - G.ts) * Math.min(1, dt * 14);
   if (G.hitstop > 0 && !G.paused) G.hitstop -= dt;                    // freeze frames: a beat of stillness on big hits
   else if (G.state === 'play' && !G.paused && !G.photoFreeze) { acc += dt * G.ts; while (acc >= PHYS.DT) { fixedUpdate(PHYS.DT); acc -= PHYS.DT; if (G.state !== 'play') break; } }
   if (G.state === 'end') G.endT += dt;
