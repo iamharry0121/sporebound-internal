@@ -105,6 +105,7 @@ window.makeCombat = function (A) {
   /* the deeper the level, the tougher its rivals: more hp, harder hits, a little faster */
   function toughen(e) {
     const tier = Math.max(0, Math.min(6, G.level));
+    if (tier >= 3 && e.type !== 'mite') { e.max += 1; if (e.spd) e.spd *= 1.1; }
     e.hp = e.max = e.max + Math.floor(tier / 2) * (e.type === 'mite' ? 0 : 1);
     if (e.dmg) e.dmg = Math.round(e.dmg * (1 + tier * 0.08));
     if (e.spd) e.spd *= 1 + tier * 0.05;
@@ -925,7 +926,21 @@ window.makeCombat = function (A) {
     const x = c.getContext('2d'); x.drawImage(spr, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); return c;
   });
   /* draw frame f of an animation with its anchor at (x, y); face = +1 right, -1 left; hold stops on the last frame */
+  // from level 4 the rivals are their mutated selves: one bigger sprite, animated by squash and bob
+  const MX_SKIP = /^(sh_puff|sh_die|wm_lurk|wm_emerge|wm_burrow|bl_burst|bl_die|mt_die|ln_die|dc_die)/;
+  function mutantAnim(c, name, f, x, y, face, o) {
+    const key = 'mx_' + name.slice(0, 2), M = MAN[key]; if (!M || MX_SKIP.test(name)) return false;
+    const spr = frame(key, 0); if (!spr) return false;
+    const ph = f * 0.9, act = /attack|charge|swell|strike|despawn|spawn/.test(name);
+    const sy = 1 + (act ? 0.12 : 0.05) * Math.sin(ph * (act ? 2.2 : 1)), sx = 2 - sy;
+    const flip = M[6] ? face > 0 : face < 0, img = o.flash ? white(spr) : spr;
+    c.save(); c.globalAlpha = o.alpha ?? 1;
+    c.translate(Math.round(x), Math.round(y)); c.scale((flip ? -1 : 1) * sx, sy);
+    c.drawImage(img, -M[4], -M[5]); c.restore();
+    return true;
+  }
   function anim(c, name, f, x, y, face, o = {}) {
+    if (G.level >= 3 && G.w && !G.w.garden && mutantAnim(c, name, f, x, y, face, o)) return;
     const M = MAN[name]; if (!M) return;
     const spr = frame(name, o.hold ? Math.min(M[3] - 1, f) : f); if (!spr) return;
     const flip = M[6] ? face > 0 : face < 0;
