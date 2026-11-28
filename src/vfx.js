@@ -15,7 +15,7 @@ window.makeVFX = function (V) {
     }
   }
 
-  /* ---------------- sparks ---------------- */
+  /* sparks */
   const sparks = [];
   function spark(x, y, a, speed, o = {}) {
     sparks.push({ x, y, a, s: speed, life: o.life || 0.4, max: o.life || 0.4, col: o.col || '#ffffff', core: o.core || '#ffffff',
@@ -50,7 +50,7 @@ window.makeVFX = function (V) {
     c.globalAlpha = 1;
   }
 
-  /* ---------------- afterimages ---------------- */
+  /* afterimages */
   const ghosts = [];
   function ghost(spr, ax, ay, x, y, a = 0.5, tint = null) { ghosts.push({ spr, ax, ay, x, y, t: 0, a, tint }); }
   function drawGhosts(c, dt) {
@@ -62,7 +62,7 @@ window.makeVFX = function (V) {
     c.globalAlpha = 1;
   }
 
-  /* ---------------- landing rings (flat ellipses that race outward) ---------------- */
+  /* landing rings (flat ellipses that race outward) */
   const rings = [];
   function ring(x, y, max, o = {}) { rings.push({ x, y, r: o.r0 || 2, max, sp: o.speed || 120, col: o.col || '#fff2cc', flat: o.flat ?? 0.32 }); }
   function drawRings(c, dt) {
@@ -76,7 +76,7 @@ window.makeVFX = function (V) {
     c.globalAlpha = 1;
   }
 
-  /* ---------------- camera trauma ---------------- */
+  /* camera trauma */
   function kick(amount, dx = 0, dy = 0) { G.trauma = Math.min(1, (G.trauma || 0) + amount); const s = G.fxMax ? 1 : 0.5; G.kickX = (G.kickX || 0) + dx * s; G.kickY = (G.kickY || 0) + dy * s; }
   function cameraOffset(t, dt) {
     G.trauma = Math.max(0, (G.trauma || 0) - dt * 1.6);
@@ -87,7 +87,7 @@ window.makeVFX = function (V) {
     return [Math.round(ox), Math.round(oy)];
   }
 
-  /* ---------------- light ---------------- */
+  /* light */
   const dark = document.createElement('canvas'); dark.width = VW; dark.height = VH;
   const dc = dark.getContext('2d');
   const STEPS = [[1, 0.16], [0.82, 0.16], [0.64, 0.18], [0.47, 0.2], [0.3, 0.24]];
@@ -117,7 +117,7 @@ window.makeVFX = function (V) {
     c.restore();
   }
 
-  /* ---------------- vignette ---------------- */
+  /* vignette */
   const vig = document.createElement('canvas'); vig.width = VW; vig.height = VH;
   {
     const v = vig.getContext('2d'), img = v.createImageData(VW, VH), d = img.data;
@@ -131,7 +131,7 @@ window.makeVFX = function (V) {
   }
   function drawVignette(a = 1) { const c = ctx(); c.globalAlpha = a; c.drawImage(vig, 0, 0); c.globalAlpha = 1; }
 
-  /* ---------------- iris wipe between levels ---------------- */
+  /* iris wipe between levels */
   function iris(dir, x, y, dur = 0.55, done = null) { G.iris = { dir, x, y, t: 0, dur, done }; }
   function drawIris(dt) {
     const I = G.iris; if (!I) return;

@@ -36,8 +36,7 @@ const lo = document.createElement('canvas'); lo.width = VW; lo.height = VH;
 let ctx = lo.getContext('2d');
 const VX = window.makeVFX({ G: null, VW, VH, get ctx() { return ctx; } });
 ctx.imageSmoothingEnabled = false;
-// match the backing store to the real on-screen size, then blit sharp: integer nearest upscale, smooth downscale.
-// keeps every pixel (and every letter) even at any window size instead of nearest-scaling by a fraction
+// match the backing store to the real on-screen size, then blit sharp
 const mid = document.createElement('canvas'), midx = mid.getContext('2d');
 function resize() {
   const r = screen.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
@@ -445,7 +444,7 @@ function membrane(x, y, w, h, r = 8, o = {}) {
 }
 function pill(x, y, w, h = 14) { membrane(x, y, w, h, Math.floor(h / 2)); }
 
-/* ---------------- DNA capsule ---------------- */
+/* DNA capsule */
 const DNA = { x: 7, y: 28, w: 14, h: 150 };
 const dnaInner = () => ({ x: DNA.x + 3, y: DNA.y + 3, w: DNA.w - 6, h: DNA.h - 6 });
 function dnaFillTop() { const R = G.run, I = dnaInner(); return I.y + I.h * (1 - Math.max(0, R.dnaShown) / R.dnaMax); }
@@ -497,7 +496,7 @@ function drawDNABar(t) {
   }
 }
 
-/* ---------------- mutation cards (cells) ---------------- */
+/* mutation cards (cells) */
 const CW = 96, CH = 132;
 const cardCache = new Map();
 function wrapText(s, maxW) {
@@ -581,7 +580,7 @@ function drawCard(m, x, y, flip, hover, t, picked) {
   }
 }
 
-/* ---------------- effects (Super Pixel Effects Gigapack — unTied Games) ---------------- */
+/* effects (Super Pixel Effects Gigapack — unTied Games) */
 const FXM = window.FX_MANIFEST || {};
 function fx(k, x, y, o = {}) { if (FXM[k]) G.fx.push({ k, x, y, t: 0, rot: o.rot || 0, sc: o.sc || 1, a: o.a || 1, speed: o.speed || 15 }); }
 function drawFXFrame(k, f, x, y, rot = 0, sc = 1, a = 1) {
@@ -1278,7 +1277,7 @@ function nextLevel() {
   if (G.tutorial) { newGame(false); return; }
   if (G.level + 1 < LEVELS) startLevel(G.level + 1); else startGarden();
 }
-/* ---------- the Garden of Rebirth: the last map ---------- */
+/* the Garden of Rebirth: the last map */
 const PEDESTALS = [-42, -33, -24, -12, 14, 25, 38];
 function startGarden() {
   const R = G.run;
@@ -1594,7 +1593,7 @@ function finish() {
 }
 const fmtTime = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-/* ---------------- the draft ---------------- */
+/* the draft */
 function cardPos(i) { return { x: VW / 2 - (3 * CW + 2 * 22) / 2 + i * (CW + 22), y: 110 }; }
 const DEAL = i => 0.12 * i, FLIP = i => 0.6 + 0.24 * i;
 function openDraft() {
@@ -1761,7 +1760,7 @@ function buildMaskPortrait() {
   return c;
 }
 let maskPortrait = null;
-const WHISPERS = {   // always left/right/up/down from where you are, never "behind": your facing flips too often for that to mean anything
+const WHISPERS = {   // always left/right/up/down from where you are, never "behind"
   right: ['Go right.', 'Rightward, little one.', 'The way bends right.'],
   left: ['Go left.', 'Leftward, little one.', 'The way bends left.'],
   up: ['Go up.', 'Climb, little one.', 'Rise.'],
@@ -2215,7 +2214,7 @@ function chunkCanvas(cx, cy) {
   if (chunkCache.size > 160) { for (const kk of chunkCache.keys()) { chunkCache.delete(kk); if (chunkCache.size < 120) break; } }
   return c;
 }
-/* ---------------- living flora (original, drawn in code) ---------------- */
+/* living flora (original, drawn in code) */
 const FLORA_PAL = {
   orange: { g: ['#163a3a', '#1f5c58', '#2f8a80', '#5cc8b4'], stem: '#173c3a' },
   green: { g: ['#2a1a36', '#48285a', '#6e3a86', '#a466c0'], stem: '#3a2248' },
@@ -2334,7 +2333,7 @@ function drawArtifact(g, t, info, k, fade = 1) {
 
 // lighting
 const LEVEL_DARK = [0, 0.05, 0.12, 0.2, 0.28, 0.38, 0.48];
-/* every level has its own colour: the shallows are bright and fresh, the deep is shadowed and strange */
+/* every level has its own colour */
 const LEVEL_MOOD = [
   { haze: [190, 232, 222], night: [14, 30, 34], spore: ['#c9fff0', '#8ff0c0'] },      // Sunken Spires: dawn mint
   { haze: [236, 214, 160], night: [30, 24, 14], spore: ['#ffe9b0', '#ffc86b'] },      // Whispering Shelves: honey gold
@@ -2403,7 +2402,7 @@ function renderPlay(t, dt) {
   ctx.save(); ctx.translate(-cx + sx, -cy + sy);
   const vis = [];
   visibleChunks((ccx, ccy, c) => { vis.push([ccx, ccy, c]); });
-  // props are placed at exact pixels by the generator; gather a little wider than the screen so big ones never pop in
+  // props are placed at exact pixels by the generator
   for (let gy = Math.floor(cam.y / CHUNK_PX); gy <= Math.floor((cam.y + VH + 100) / CHUNK_PX); gy++)
     for (let gx = Math.floor((cam.x - 140) / CHUNK_PX); gx <= Math.floor((cam.x + VW + 140) / CHUNK_PX); gx++)
       for (const [name, px, py] of L.chunk(gx, gy).deco) spr(ctx, name, px, py);

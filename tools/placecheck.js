@@ -1,5 +1,4 @@
-// Sporebound placement checker: walks every chunk around each level's route and checks that
-// nothing is floating, buried, overlapping or misplaced.  node tools/placecheck.js [level]
+// Sporebound placement checker
 globalThis.SB = require('../src/sim.js');
 const GEN = require('../src/gen.js');
 const TS = 16, FOOT = { rockS: [0, 27], rockM: [2, 52], rockMoss: [0, 63], rockBig: [0, 99], tree: [38, 68], pillarA: [0, 27], pillarB: [0, 25] };

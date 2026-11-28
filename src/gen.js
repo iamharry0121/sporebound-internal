@@ -4,7 +4,7 @@
 const SB = root.SB;
 const TS = SB.TS, CH = 16;   // chunk size in tiles
 
-/* ---------- seeded randomness + 2D Perlin noise ---------- */
+/* seeded randomness + 2D Perlin noise */
 function mulberry32(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function hash2(x, y, s) { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 982451653); h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; }
 function makePerlin(seed) {
@@ -21,7 +21,7 @@ function makePerlin(seed) {
 }
 function fbm(n, x, y, oct) { let a = 1, f = 1, s = 0, norm = 0; for (let i = 0; i < oct; i++) { s += a * n(x * f, y * f); norm += a; a *= 0.5; f *= 2.03; } return s / norm; }
 
-/* ---------- the story: 7 levels, picked from 21 generated ones so each step up is a real jump ---------- */
+/* the story: 7 levels, picked from 21 generated ones */
 const STORY_MAP = [0, 1, 2, 5, 9, 14, 20];
 const ARTIFACTS = [
   ['The First Seed', 'It remembers being a forest.', '#eaff8a'], ['Amber Tear', 'Sap from a tree that wept for a hundred years.', '#ffb35c'],
@@ -48,7 +48,7 @@ function levelInfo(n) {
   return { n, name: `${ADJ[n % ADJ.length]} ${NOUN[Math.floor(r() * NOUN.length)]}`, artifact: ARTIFACTS[n] };
 }
 
-/* ---------- a level: infinite tiles, a carved path, pools, things ---------- */
+/* a level: infinite tiles, a carved path, pools, things */
 function makeLevel(n, seedOverride) {
   const seed = seedOverride != null ? seedOverride : STORY_SEED + n * 1009;
   const rnd = mulberry32(seed);
@@ -481,7 +481,7 @@ function makeGenWorld(n, mods, seedOverride) {
     start: { x: L.spawn.x, y: L.spawn.y }, goal: { x: L.artifact.x, y: L.artifact.y, tx: L.artifact.tx, ty: L.artifact.ty }, goalR: 15, apothecary: L.apothecary || null,
     time: 0, mirror: false, mods: Object.assign({}, SB.DEFAULT_MODS, mods || {}), loaded: new Set() };
 }
-/* ---------- the Burrow: a hand-made tutorial cave, one station per mechanic ---------- */
+/* the Burrow: a hand-made tutorial cave, one station per mechanic */
 const BURROW_FLOOR = [[0, 12, 16], [12, 13, 15], [13, 22, 16], [22, 35, 12], [35, 48, 6], [48, 63, 16], [63, 70, 18], [70, 86, 16], [86, 100, 14], [100, 104, 16]];
 const BURROW_SIGNS = [
   [9, 'A / D roll   Space hop'], [17, 'Pull back, let go: fling'], [29, 'You can fling once more in mid-air'], [41, 'Drop down'],

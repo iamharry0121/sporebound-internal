@@ -11,7 +11,7 @@ window.makeCombat = function (A) {
   const rnd = () => Math.random();
   const GLOW = '#9db2f5', GLOW2 = '#cddcff', EYE = '#e8f4ff', CAP = '#4c5aa6', DEEP = '#272645';
 
-  /* ---------------- sounds (synthesized, like the rest of the game) ---------------- */
+  /* sounds (synthesized, like the rest of the game) */
   Object.assign(AU, {
     blast() { const t = this.now(); this.noise(t, 0.12, { gain: 0.09, freq: 900, sweep: 2600, type: 'bandpass', q: 2 }); this.tone(520, t, 0.1, { type: 'triangle', gain: 0.05, glide: 260 }); },
     splat() { const t = this.now(); this.noise(t, 0.14, { gain: 0.08, freq: 700, sweep: 200 }); this.tone(190, t, 0.1, { gain: 0.06, glide: 90 }); },
@@ -33,14 +33,14 @@ window.makeCombat = function (A) {
     engulf() { const t = this.now(); this.noise(t, 0.6, { gain: 0.16, freq: 500, sweep: 80 }); this.tone(220, t, 0.7, { type: 'triangle', gain: 0.08, glide: 55 }); },
   });
 
-  /* ---------------- juice: shockwave rings, flashes, freeze frames ---------------- */
+  /* juice: shockwave rings, flashes, freeze frames */
   const rings = [];
   function ring(x, y, max, o = {}) { rings.push({ x, y, r: o.r0 || 2, max, speed: o.speed || 260, col: o.col || GLOW2, flat: o.flat || 1, w: o.w || 1 }); }
   const flash = (a, col = '#dfe8ff') => { G.flashA = Math.max(G.flashA || 0, a); G.flashCol = col; };
   const hitstop = s => { G.hitstop = Math.max(G.hitstop || 0, s); };
   const shake = s => { G.shake = Math.max(G.shake, s); };
 
-  /* ---------------- shared helpers ---------------- */
+  /* shared helpers */
   function los(x0, y0, x1, y1) {
     const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 6);
     for (let i = 1; i < n; i++) if (solidAt(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n)) return false;
@@ -93,7 +93,7 @@ window.makeCombat = function (A) {
     return { x: e.x, y: e.y, r: e.r };
   }
 
-  /* ---------------- state ---------------- */
+  /* state */
   const S = { corpses: [], stats: { leaps: 0, drowned: 0, fell: 0, volleys: 0, ducks: 0, dodges: 0, hits: 0, ambushes: 0, strikes: 0, spits: 0, drops: 0 },
     enemies: [], shots: [], toxins: [], clouds: [], splats: [], waves: [], motes: [], pops: [], killed: new Set(), seen: new Set(), cd: 0, kills: 0 };
   function reset() {
@@ -154,7 +154,7 @@ window.makeCombat = function (A) {
     return { type: 'lancer', id, x, gy: y, y: y - 26, r: 9, hp: 3, max: 3, dmg: 8, state: 'idle', st: 0, cd: 1 + rnd(), aim: null, flash: 0, t: rnd() * 9, sq: 0, face: 1 };
   }
 
-  /* ---------------- player interactions ---------------- */
+  /* player interactions */
   function hurtPlayer(dmg, fx0, fy0) {
     if (G.phase !== 'play' || G.iframes > 0 || G.od > 0) return false;
     const R = G.run, b = G.ball, before = R.dna;
@@ -259,7 +259,7 @@ window.makeCombat = function (A) {
     return blast(best ? best.x : b.x + (G.facing || 1) * 100, best ? best.y : b.y - 12);
   }
 
-  /* ---------------- aiming: lead the target along a gravity arc ---------------- */
+  /* aiming: lead the target along a gravity arc */
   const SPORE_SPEED = 250, SPORE_G = 260;     // reach ~240px on the flat
   function aimAt(sx, sy, P, speed = SPORE_SPEED) {
     let tx = P.x, ty = P.y, sol = null;
@@ -288,7 +288,7 @@ window.makeCombat = function (A) {
   }
   const spore = (x, y, vx, vy, o = {}) => S.shots.push({ x, y, vx, vy, g: o.g ?? SPORE_G, life: o.life || 3, dmg: o.dmg || 8, r: o.r || 3, kind: o.kind || 'spore', trail: [] });
 
-  /* ---------------- shroomling brain (walks, leaps, lunges, spits) ---------------- */
+  /* shroomling brain (walks, leaps, lunges, spits) */
   function shroomThink(e, P) {
     const dx = P.x - e.x, dy = P.y - e.y, d = Math.hypot(dx, dy);
     const sees = (d < 230 && los(e.x, e.y - 6, P.x, P.y)) || d < 85;     // sight, or it hears you rolling close by
@@ -376,7 +376,7 @@ window.makeCombat = function (A) {
     if (waterAt(e.x, e.y + 1)) { AU.splat(); fx('bubble', e.x, e.y - 12, { rot: -Math.PI / 4, sc: 0.5 }); e.dead = true; S.stats.drowned++; S.killed.add(e.id); }
   }
 
-  /* ---------------- driftcap brain (hovers, rains spores, darts aside) ---------------- */
+  /* driftcap brain (hovers, rains spores, darts aside) */
   function updateDrift(e, dt, P) {
     e.t += dt; e.cd -= dt; e.dodgeCd -= dt; e.flash -= dt; e.sq = Math.max(0, e.sq - dt * 3);
     if (e.dash > 0) e.dash -= dt;
@@ -435,7 +435,7 @@ window.makeCombat = function (A) {
     if (rnd() < dt * 0.9) S.motes.push({ x: e.x + (rnd() - 0.5) * 12, y: e.y + 10 + rnd() * 6, vx: (rnd() - 0.5) * 4, vy: 6 + rnd() * 6, t: 0, life: 1 + rnd() });
   }
 
-  /* ---------------- burrowcap brain (lurks, erupts, strikes, dives) ---------------- */
+  /* burrowcap brain (lurks, erupts, strikes, dives) */
   const WORM_T = { emerge: 0.5, strike: 0.62, burrow: 0.45, hit: 0.22 };
   function updateWorm(e, dt, P) {
     e.t += dt; e.st += dt; e.cd -= dt; e.flash -= dt;
@@ -476,13 +476,13 @@ window.makeCombat = function (A) {
     if (e.state === 'burrow' && e.st > WORM_T.burrow) { e.state = 'lurk'; e.st = 0; e.cd = 0.9 + rnd() * 0.6; e.away = 0; }
   }
 
-  /* ---------------- the Elder: level 1's first, unwinnable meeting ---------------- */
+  /* the Elder: level 1's first, unwinnable meeting */
   const ELDER_LINE = "Just because you fell once doesn't mean you can't get back up again. Bounce back, little spore.";
   const EL_T = { rise: 1.5, roar: 1.3, volley: 0.95, slam: 1.15, engulf: 0.8, sink: 1.2 };
   function groundBelow(x, y) { for (let k = 0; k < 40; k++) { const yy = y + k * 4; if (solidAt(x, yy)) return Math.floor(yy / TS) * TS; } return null; }
   function spawnElder(offsets, under) {
     const b = G.ball, dir = Math.abs(b.vx) > 20 ? Math.sign(b.vx) : (Math.sign(W().goal.x - b.x) || 1);
-    // it rises in your way: the nearest spot ahead with ground and headroom (behind you only as a last resort)
+    // it rises in your way: the nearest spot ahead with ground and headroom
     for (const off of offsets || [130, 112, 148, 96, 160, 80, 64, -80, -100]) {
       const x = b.x + dir * off, gy = groundBelow(x, b.y - 40);
       if (gy != null && Math.abs(gy - (b.y + PHYS_R)) < 100 && !solidAt(x, gy - 60) && !solidAt(x - 20, gy - 30) && !solidAt(x + 20, gy - 30)) {
@@ -676,7 +676,7 @@ window.makeCombat = function (A) {
     }
   }
   /* rivals that sense it: no attacks, just run from you */
-  /* ---------------- bloater: waddles at you, swells up, bursts ---------------- */
+  /* bloater: waddles at you, swells up, bursts */
   const SWELL_T = 0.75;
   function updateBloater(e, dt, P, scared) {
     e.t += dt; e.flash -= dt; e.sq = Math.max(0, e.sq - dt * 3); e.st += dt;
@@ -701,7 +701,7 @@ window.makeCombat = function (A) {
     if (e.state !== 'swell') e.face = e.dir;
     moveBody(e, dt);
   }
-  /* ---------------- mites: tiny, quick, hop at you in packs ---------------- */
+  /* mites: tiny, quick, hop at you in packs */
   function updateMite(e, dt, P, scared) {
     e.t += dt; e.flash -= dt; e.cd -= dt; e.sq = Math.max(0, e.sq - dt * 4);
     const dx = P.x - e.x, d = Math.hypot(dx, P.y - e.y), sees = d < 200 && los(e.x, e.y - 2, P.x, P.y);
@@ -717,7 +717,7 @@ window.makeCombat = function (A) {
     moveBody(e, dt);
     if (e.ground) e.vx *= Math.pow(0.0001, dt);
   }
-  /* ---------------- stalk lancer: rooted, aims a line, then fires a fast lance ---------------- */
+  /* stalk lancer: rooted, aims a line, then fires a fast lance */
   const LANCE_T = 1.05, LANCE_LOCK = 0.28, LANCE_SPEED = 330;
   function updateLancer(e, dt, P, scared) {
     e.t += dt; e.flash -= dt; e.sq = Math.max(0, e.sq - dt * 3); e.st += dt; e.cd -= dt;
@@ -757,13 +757,12 @@ window.makeCombat = function (A) {
     else updateWorm(e, dt, { x: e.x + 1e5, y: e.gy, vx: 0, vy: 0 });   // it stays down in the soil
   }
 
-  /* ---------------- main update ---------------- */
+  /* main update */
   function update(dt) {
     const b = G.ball, R = G.run;
     spawnFromQueue();
     updateStalk(dt);
     // level 1: a few steps in, the Elder rises. You aren't meant to win this one.
-    // it only counts once it has actually eaten you: run, and it just comes up again wherever you land
     if (G.level === 0 && !R.elderDone && !S.elder && G.roomT > 2.5 && b.grounded && Math.hypot(b.x - W().start.x, b.y - W().start.y) > 80) spawnElder();
     if (S.elder) {
       updateElder(dt);
@@ -895,7 +894,7 @@ window.makeCombat = function (A) {
   }
   const PHYS_R = A.PHYS.R;
 
-  /* ---------------- drawing ---------------- */
+  /* drawing */
   function px(c, x, y, col) { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), 1, 1); }
   /* a pixel disc made of scanlines (crisp, no anti-aliasing) */
   function disc(c, cx, cy, r, flat = 1) {
@@ -925,7 +924,7 @@ window.makeCombat = function (A) {
     const c = document.createElement('canvas'); c.width = spr.width; c.height = spr.height;
     const x = c.getContext('2d'); x.drawImage(spr, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#ffffff'; x.fillRect(0, 0, c.width, c.height); return c;
   });
-  /* draw frame f of an animation with its anchor at (x, y); face = +1 right, -1 left; hold stops on the last frame */
+  /* draw frame f of an animation with its anchor at (x, y); face = +1 right, -1 left */
   // from level 4 the rivals are their mutated selves: one bigger sprite, animated by squash and bob
   const MX_SKIP = /^(sh_puff|sh_die|wm_lurk|wm_emerge|wm_burrow|bl_burst|bl_die|mt_die|ln_die|dc_die)/;
   function mutantAnim(c, name, f, x, y, face, o) {
