@@ -1,7 +1,7 @@
 // game: rendering, audio, input, flow
 (function () {
 'use strict';
-const { VW, VH, TS, COLS, ROWS, PHYS, SPR, HOLES, makeWorld, makeBall, stepBall, updateSwings, surfaceY, tileAt } = window.SB;
+const { VW, VH, TS, COLS, ROWS, PHYS, SPR, makeBall, stepBall, updateSwings, surfaceY, tileAt } = window.SB;
 
 // assets
 const IMG = {};
@@ -307,49 +307,6 @@ const pick = (arr, i) => arr[Math.floor(hash(i) * arr.length) % arr.length];
 function tile(c, [sx, sy], dx, dy, off = 0) { c.drawImage(IMG.tp, (sx + off) * TS, sy * TS, TS, TS, dx, dy, TS, TS); }
 function spr(c, name, dx, dy, w, h) { const s = SPR[name]; c.drawImage(IMG.tp, s[0], s[1], s[2], s[3], Math.round(dx), Math.round(dy), w || s[2], h || s[3]); }
 
-let terrainCache = null, waterCache = null;
-function buildCaches(w) {
-  const H = HOLES[w.hi], off = OFF[H.set];
-  terrainCache = document.createElement('canvas'); terrainCache.width = VW; terrainCache.height = VH;
-  const c = terrainCache.getContext('2d'); c.imageSmoothingEnabled = false;
-  const S = (x, y) => tileAt(w, x, y) === '#' && !(y < 0);
-  for (const [name, tx, ty] of H.deco || []) { const s = SPR[name]; spr(c, name, w.mirror ? VW - tx * TS - s[2] : tx * TS, ty * TS - s[3] + 2); }
-  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-    const ch = w.tiles[y][x], dx = x * TS, dy = y * TS, i = x * 31 + y * 17;
-    if (ch === '#') {
-      const up = y === 0 ? true : S(x, y - 1), dn = y === ROWS - 1 ? true : S(x, y + 1);
-      const lf = x === 0 ? true : S(x - 1, y), rt = x === COLS - 1 ? true : S(x + 1, y);
-      let t;
-      if (!up && !lf) t = TSET.tl; else if (!up && !rt) t = TSET.tr; else if (!up) t = pick(TSET.t, i);
-      else if (!dn && !lf) t = TSET.bl; else if (!dn && !rt) t = TSET.br; else if (!dn) t = pick(TSET.b, i);
-      else if (!lf) t = pick(TSET.l, i); else if (!rt) t = pick(TSET.r, i);
-      else if (y > 0 && !S(x, y - 2) && y >= 2) t = pick(TSET.under, i); else t = pick(TSET.fill, i);
-      tile(c, t, dx, dy, off);
-      if (!up && lf && rt && hash(i + 5) > 0.35) tile(c, pick(TSET.tuft, i + 2), dx, dy - TS, off);
-      if (!dn && TSET.drip[t[0]] && y + 1 < ROWS && w.tiles[y + 1][x] !== '~') tile(c, TSET.drip[t[0]], dx, dy + TS, off);
-    } else if (ch === '-') {
-      const l = w.tiles[y][x - 1] === '-', r = w.tiles[y][x + 1] === '-';
-      tile(c, [!l ? 12 : !r ? 14 : 13, 10], dx, dy - 2);
-      if (hash(i) > 0.4) tile(c, [12 + (i % 2), 9], dx, dy - TS - 2);
-    }
-  }
-  waterCache = document.createElement('canvas'); waterCache.width = VW; waterCache.height = VH;
-  const wc = waterCache.getContext('2d'); wc.imageSmoothingEnabled = false;
-  for (let x = 0; x < COLS; x++) {
-    let top = null;
-    for (let y = 0; y < ROWS; y++) {
-      if (w.tiles[y][x] !== '~') continue;
-      const surf = y === 0 || w.tiles[y - 1][x] !== '~';
-      if (surf) top = y * TS;
-      tile(wc, surf ? [4, 8] : [5, 8], x * TS, y * TS);
-    }
-    if (top != null) {
-      const g = wc.createLinearGradient(0, top, 0, VH);
-      g.addColorStop(0, 'rgba(20,40,50,0)'); g.addColorStop(1, 'rgba(16,26,36,0.7)');
-      wc.fillStyle = g; wc.fillRect(x * TS, top + 2, TS, VH - top);
-    }
-  }
-}
 const GROUPS = [
   { id: 'hardy', col: '#e0564c', ids: ['membrane', 'strand', 'secondwind', 'sticky'] },
   { id: 'swift', col: '#4aa8ff', ids: ['stem', 'feather', 'wing', 'springcap', 'rubber'] },
@@ -1878,34 +1835,6 @@ function drawCap(c) {
   const s = SPR.bigMush, sq = Math.sin(c.squish * Math.PI) * c.squish;
   const w = Math.round(s[2] * (1 + sq * 0.12)), h = Math.round(s[3] * (1 - sq * 0.18));
   ctx.drawImage(IMG.tp, s[0], s[1], s[2], s[3], Math.round(c.ox + 35 - 35 * w / s[2]), Math.round(c.oy + s[3] - h), w, h);
-}
-function drawSwing(s) {
-  ctx.strokeStyle = '#263030'; ctx.lineWidth = 1;
-  const c = Math.cos(s.th), sn = Math.sin(s.th);
-  for (const k of [-31, 31]) { ctx.beginPath(); ctx.moveTo(s.x + 0.5, s.y); ctx.lineTo(Math.round(s.lx + k * c) + 0.5, Math.round(s.ly - k * sn - 4)); ctx.stroke(); }
-  const L = SPR.log;
-  ctx.save(); ctx.translate(Math.round(s.lx), Math.round(s.ly)); ctx.rotate(-s.th);
-  ctx.drawImage(IMG.tp, L[0], L[1], L[2], L[3], -39, -6, L[2], L[3]);
-  ctx.restore();
-}
-function drawGoal(g, t) {
-  /* the exit: a soft rift of light (no sign; the hooded one tells you where it is) */
-  const k = G.phase === 'cleared' ? Math.min(1, G.phaseT * 2) : 0, p = 0.5 + 0.5 * Math.sin(t * 2);
-  ctx.globalAlpha = 0.18 + 0.1 * p; pxCircle(ctx, g.x, g.y, 16 + k * 10, '#eaff8a');
-  ctx.globalAlpha = 0.3 + 0.1 * p; pxCircle(ctx, g.x, g.y, 10 + k * 6, '#f4ffd0');
-  ctx.globalAlpha = 0.9; pxRound(ctx, Math.round(g.x - 3), Math.round(g.y - 7), 6, 14, 3, '#fffbe8');
-  for (let i = 0; i < 16; i++) {
-    const a = t * 1.8 + i / 16 * 6.283, r = 11 + Math.sin(t * 3 + i) * 2 + k * 14;
-    ctx.fillStyle = i % 3 ? '#eaff8a' : '#9ff4dc';
-    ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 4 + i);
-    ctx.fillRect(Math.round(g.x + Math.cos(a) * r), Math.round(g.y + Math.sin(a) * r * 0.75), 1, 1);
-  }
-  for (let i = 0; i < 5; i++) {
-    const ph = (t * 0.4 + i * 0.2) % 1;
-    ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.8; ctx.fillStyle = '#fffbe8';
-    ctx.fillRect(Math.round(g.x - 8 + i * 4 + Math.sin(t * 2 + i) * 2), Math.round(g.y + 6 - ph * 30), 1, 1);
-  }
-  ctx.globalAlpha = 1;
 }
 function drawFly(f, t, i) {
   if (f.got) return;
