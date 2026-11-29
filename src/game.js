@@ -787,6 +787,8 @@ function startLevel(n) {
   VX.clear(); G.fade = 0; G.leaving = false; VX.iris(1, VW / 2, VH * 0.55, 0.8);
   if (G.tutorial) G.oracleNext = 1e9; else saveProgress();    // in the Burrow he only speaks when asked
 }
+const burrowDone = () => { try { return !!localStorage.getItem('sporebound_burrow'); } catch (e) { return true; } };
+function skipTutorial() { try { localStorage.setItem('sporebound_burrow', '1'); } catch (e) { } newGame(false); }
 function newGame(tutorial) { G.run = newRun(); G.time = 0; G.flies = 0; G.kills = 0; CB.S.kills = 0; G.artifacts = []; G.draft = null; startLevel(tutorial ? -1 : 0); }
 const tutDone = () => { try { return localStorage.getItem('sporebound_burrow') === '1'; } catch (e) { return false; } };
 function continueGame() {
@@ -808,11 +810,11 @@ const TUT = { flings: (() => { try { return +localStorage.getItem('sporebound_tu
 function tutCount() { if (TUT.flings >= 2) return; TUT.flings++; AU.nice && AU.nice(); try { localStorage.setItem('sporebound_tut', String(TUT.flings)); } catch (e) { } }
 function clearSave() { G.save = null; try { localStorage.removeItem('sporebound_story_save'); } catch (e) { } }
 function resetAirCharges() { if (G.ball && G.run) { G.ball.jumps = G.run.airJumps; G.ball.slings = G.run.airSlings; G.ball.skips = G.run.mods.skips; G.ball.coyote = Math.max(G.ball.coyote, G.ball.grounded || G.ball.vy === 0 ? PHYS.COYOTE : 0); } }
-const MENU = () => [...(G.save ? [{ id: 'continue', label: `Continue  -  level ${G.save.level + 1} of ${LEVELS}` }] : []), { id: 'story', label: 'Story  -  7 artifacts and a garden' }, { id: 'tutorial', label: 'Tutorial  -  optional, about a minute' }, { id: 'endless', label: 'Endless  -  coming soon', disabled: true }];
+const MENU = () => [...(G.save ? [{ id: 'continue', label: `Continue  -  level ${G.save.level + 1} of ${LEVELS}` }] : []), { id: 'story', label: 'Story  -  7 artifacts and a garden' }, { id: 'tutorial', label: 'Tutorial  -  about a minute' }, { id: 'endless', label: 'Endless  -  coming soon', disabled: true }];
 function menuSelect(i) {
   const it = MENU()[i]; if (!it || it.disabled) { AU.tick(); return; }
   AU.ui();
-  if (it.id === 'continue') continueGame(); else newGame(it.id === 'tutorial');
+  if (it.id === 'continue') continueGame(); else if (it.id === 'story') newGame(!burrowDone()); else newGame(it.id === 'tutorial');
 }
 
 // input
@@ -827,6 +829,7 @@ screen.addEventListener('pointerdown', e => {
   if (e.pointerType === 'touch') G.touch = true;
   try { screen.setPointerCapture(e.pointerId); } catch (_) { }
   const p = toGame(e);
+  if (G.tutorial && G.phase === 'play' && p.x > VW - 120 && p.y > 22 && p.y < 44) { skipTutorial(); return; }
   if (G.stuckHint && G.phase === 'play' && Math.abs(p.x - VW / 2) < 90 && Math.abs(p.y - (VH - 35)) < 13) { unstick(); return; }
   if (G.state === 'title' && introK() < INTRO) { G.introSkip = true; return; }
   if (G.state === 'title') { if (ready()) { const i = menuHit(p); if (i >= 0) { G.menu = i; menuSelect(i); } } return; }
@@ -941,6 +944,7 @@ window.addEventListener('keydown', e => {
   if ((e.code === 'KeyF' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && canSling()) { G.kbAim.on = true; G.kbAim.a = G.ball.vx < -5 || (G.w.mirror && G.ball.vx <= 5) ? 135 : 45; AU.tick(); return; }
   if (HOP_KEYS.includes(e.code)) G.hopQueued = true;
   if (e.code === 'KeyE' || e.code === 'KeyJ') CB.autoBlast();
+  if (e.code === 'KeyK' && G.tutorial && G.phase === 'play') { skipTutorial(); return; }
   if (e.code === 'KeyR') { if (G.stuckHint || (G.stuck && G.stuck.t > 4 && G.stuck.tries >= 3)) unstick(); else { G.ball.vx = G.ball.vy = 0; die(true); } }
 });
 window.addEventListener('keyup', e => { keys[e.code] = false; });
@@ -1014,7 +1018,7 @@ function drawTips() {
   ctx.globalAlpha = 1;
 }
 function tipCheck() {      // teach each thing the first time it matters
-  const b = G.ball, R = G.run; if (!b || !R || G.w.garden || CB.elderActive()) return;
+  const b = G.ball, R = G.run; if (!b || !R || G.w.garden || G.tutorial || CB.elderActive()) return;
   if (G.level === 0 && R.elderDone && G.roomT > 1) tip('death', 'Every death grows a mutation. You come back stronger.');
   if (G.level === 0 && R.elderDone && G.roomT > 1.5) tip('arrow', 'Follow the arrow to the glowing artifact');
   if ((G.sprouts || []).length) tip('sprout', 'You fell, so a glowcap grew. Bounce on it!');
@@ -2343,9 +2347,9 @@ function renderPlay(t, dt) {
   w.flies.forEach((f, i) => { if (Math.abs(f.x - cam.x - VW / 2) < VW && Math.abs(f.y - cam.y - VH / 2) < VH) drawFly(f, t, i); });
   drawApothecary(t);
   if (G.w.signs) for (const sg of G.w.signs) if (Math.abs(sg.x - cam.x - VW / 2) < VW) {       // tutorial signposts
-    const w2 = textWidth(sg.s) + 14, x = Math.round(sg.x - w2 / 2), y = Math.round(sg.y + Math.sin(t * 1.5 + sg.x) * 1.5);
+    const msg = G.touch ? sg.ts : sg.s, w2 = textWidth(msg) + 14, x = Math.round(sg.x - w2 / 2), y = Math.round(sg.y + Math.sin(t * 1.5 + sg.x) * 1.5);
     ctx.fillStyle = '#3a2a22'; ctx.fillRect(Math.round(sg.x), y + 14, 2, 3 * TS - 14);
-    pill(x, y, w2); text(sg.s, sg.x, y + 3, 1, MEM.text, 'center');
+    pill(x, y, w2); text(msg, sg.x, y + 3, 1, MEM.text, 'center');
   }
   if (w.garden) { const g = G.garden; for (const p of g.peds) drawPedestal(p, t); const e = g.elder, sq = e.hug > 0 ? Math.sin(Math.min(1, (1.6 - e.hug) / 1.6) * Math.PI) * 0.06 : 0; ctx.save(); ctx.translate(e.x, e.gy); ctx.scale(1 + sq, 1 - sq); CB.anim(ctx, 'el_sleep', t * 3, 0, 0, -1); ctx.restore(); drawFigure(w.goal.x + 2, w.goal.y + 26, t); }
   else if (!(G.level === 0 && !G.run.elderDone)) drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0);   // level 1's artifact only shows after the Elder has had you
@@ -2416,6 +2420,7 @@ function renderPlay(t, dt) {
   drawOracle(t);
   drawTouchButtons();
   drawTips();
+  if (G.tutorial && G.phase === 'play') { const m = G.touch ? 'Skip tutorial  >' : 'Skip tutorial (K)  >', w2 = textWidth(m) + 14; pill(VW - w2 - 8, 26, w2); text(m, VW - 8 - w2 / 2, 29, 1, MEM.dim, 'center'); }
   if (G.stuckHint && G.phase === 'play') { membrane(VW / 2 - 90, VH - 48, 180, 26, 8); text(G.touch ? 'Stuck? Tap here to get out' : 'Stuck? Click here or press R', VW / 2, VH - 39, 1, '#9ff4dc', 'center'); }
   if (!G.oracle && G.phase === 'play' && G.askCd <= 0 && !G.touch && canListen()) text('Q: listen', 34, VH - 14, 1, 'rgba(200,190,255,0.55)', 'left', null);
   if (G.roomT < 8 && G.phase === 'play' && G.level === 0 && !G.touch) {

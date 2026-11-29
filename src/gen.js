@@ -483,9 +483,9 @@ function makeGenWorld(n, mods, seedOverride) {
 }
 /* the Burrow: a hand-made tutorial cave, one station per mechanic */
 const BURROW_FLOOR = [[0, 12, 16], [12, 13, 15], [13, 22, 16], [22, 35, 12], [35, 48, 6], [48, 63, 16], [63, 70, 18], [70, 86, 16], [86, 100, 14], [100, 104, 16]];
-const BURROW_SIGNS = [
-  [9, 'A / D roll   Space hop'], [17, 'Pull back, let go: fling'], [29, 'You can fling once more in mid-air'], [41, 'Drop down'],
-  [53, 'Click or E: toxin'], [64, 'Water drains DNA'], [71, 'Fireflies give DNA'], [78, 'Q: ask for directions'], [93, 'Step into the light'],
+const BURROW_SIGNS = [      // [x, desktop, touch]
+  [9, 'A / D roll   Space hop', 'Arrows roll   hop to jump'], [17, 'Pull back, let go: fling', 'Swipe back, let go: fling'], [29, 'You can fling once more in mid-air', 'Swipe again in mid-air'],
+  [41, 'Drop down'], [53, 'Click or E: toxin', 'Tap: toxin'], [64, 'Water drains DNA'], [71, 'Fireflies give DNA'], [78, 'Q: ask for directions', 'Tap ? for directions'], [93, 'Step into the light'],
 ];
 function makeBurrow() {
   const floorAt = x => { for (const [a, b, h] of BURROW_FLOOR) if (x >= a && x < b) return h; return -99; };
@@ -511,7 +511,7 @@ function makeBurrow() {
   return {
     n: 'burrow', seed: 77, tutorial: true, info: { name: 'The Burrow', artifact: ['The Way Out', 'Ready or not, the dark is waiting.', '#a4fff5'] },
     tileAt, chunk, chunks, CH, floorAt,
-    signs: BURROW_SIGNS.map(([x, s], i) => ({ x: x * TS + 8, y: (floorAt(x) - (i % 2 ? 4 : 3)) * TS, s })),
+    signs: BURROW_SIGNS.map(([x, s, ts], i) => ({ x: x * TS + 8, y: (floorAt(x) - (i % 2 ? 4 : 3)) * TS, s, ts: ts || s })),
     spawn: { x: 3 * TS + 8, y: 16 * TS - SB.PHYS.R },
     artifact: { x: 95 * TS + 8, y: 14 * TS - 26, tx: 95, ty: 13 },
     apothecary: { x: 84 * TS + 8, y: 16 * TS },
