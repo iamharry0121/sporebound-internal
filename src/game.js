@@ -2613,7 +2613,31 @@ function drawCine(t) {
 }
 
 /* the bouncing title logo (title screen, and the cover in photo mode) */
+// title logo in Pixelify Sans, snapped to hard pixels with a dark outline
+const LOGO = { ready: false, cache: new Map() };
+if (window.FontFace) new FontFace('PixelifyLogo', 'url(assets/fonts/PirataOne-Regular.woff2)').load().then(f => { document.fonts.add(f); LOGO.ready = true; }).catch(() => { });
+function logoGlyph(ch, px, col) {
+  const key = ch + px + col; if (LOGO.cache.has(key)) return LOGO.cache.get(key);
+  const c = document.createElement('canvas'), q = c.getContext('2d'); q.font = `${px}px PixelifyLogo`;
+  const w = Math.ceil(q.measureText(ch).width) + 6, h = Math.ceil(px * 1.3) + 6; c.width = w; c.height = h;
+  q.font = `${px}px PixelifyLogo`; q.textBaseline = 'top';
+  const gr = q.createLinearGradient(0, px * 0.25, 0, px * 1.05); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#ffffff'); gr.addColorStop(1, col); q.fillStyle = gr; q.fillText(ch, 3, 3);
+  const d = q.getImageData(0, 0, w, h), a = d.data, on = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) on[i] = a[i * 4 + 3] > 100 ? 1 : 0;
+  for (let i = 0; i < w * h; i++) { const x = i % w, y = (i / w) | 0;
+    if (on[i]) { a[i * 4 + 3] = 255; continue; }
+    let edge = false; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [0, -2], [1, 1], [-1, 1]]) { const xx = x - dx, yy = y - dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h && on[yy * w + xx]) edge = true; }
+    if (edge) { a[i * 4] = 26; a[i * 4 + 1] = 6; a[i * 4 + 2] = 38; a[i * 4 + 3] = 255; } else a[i * 4 + 3] = 0; }
+  q.putImageData(d, 0, 0); const g = { c, w: w - 6 }; LOGO.cache.set(key, g); return g;
+}
 function drawLogo(t, y0, sc = 5, cx = VW / 2, tag = 2) {
+  if (LOGO.ready) {
+    const word = 'SPOREBOUND', px = Math.round(sc * 11), gl = [...word].map(ch => logoGlyph(ch, px, '#ffc8e8'));
+    const tw = gl.reduce((a, g) => a + g.w + Math.round(sc * 0.4), 0); let x = Math.round(cx - tw / 2);
+    gl.forEach((g, i) => { const b = Math.abs(Math.sin(t * 2.4 + i * 0.45)) * 8 * sc / 5; ctx.drawImage(g.c, x - 3, Math.round(y0 - b - px * 0.18) - 3); x += g.w + Math.round(sc * 0.4); });
+    text('every miss grows something', cx, y0 + 54 * sc / 5, tag, '#c8ffb0', 'center');
+    return;
+  }
   const word = 'Sporebound', tw = [...word].reduce((a, ch) => a + textWidth(ch, sc) + (fontFor(sc) ? sc : 0), 0);
   let x = cx - tw / 2;
   for (let i = 0; i < word.length; i++) {
