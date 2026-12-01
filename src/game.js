@@ -272,7 +272,9 @@ const AU = {
   thump(k) { const t = this.now(); this.tone(90, t, 0.18, { gain: 0.1 + k * 0.12, glide: 45 }); this.noise(t, 0.12, { gain: 0.05 + k * 0.06, freq: 260 }); },
   chord() { const t = this.now(); [62, 66, 69, 74, 78].forEach((n, i) => this.tone(mtof(n), t + i * 0.04, 1.8, { type: 'triangle', gain: 0.05, attack: 0.03 })); [86, 90, 93].forEach((n, i) => this.pluck(mtof(n), t + 0.25 + i * 0.08, 0.08, this.sfx)); },
   bloomChime() { const t = this.now(); [69, 74, 78, 81, 86].forEach((n, i) => this.pluck(mtof(n + 12), t + i * 0.07, 0.11, this.sfx)); this.tone(mtof(62), t, 1.6, { type: 'triangle', gain: 0.06, attack: 0.05 }); },
-  capPop(i, quiet) { const t = this.now(), sc = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89, 91, 93, 96]; this.pluck(mtof(sc[i % sc.length] + 12), t, quiet ? 0.05 : 0.1, this.sfx); if (!quiet) this.tone(700, t, 0.06, { gain: 0.04, glide: 1400 }); },
+  capPop(i, quiet) {
+    const t = this.now(), sc = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89, 91, 93, 96], k = i % 28, n = sc[k < 15 ? k : 28 - k];      // climbs, then comes back down
+    this.pluck(mtof(n + (n > 84 ? 0 : 12)), t, quiet ? 0.05 : 0.1, this.sfx); if (!quiet) this.tone(700, t, 0.06, { gain: 0.04, glide: 1400 }); },
   cap() { const t = this.now(); this.pluck(mtof(69), t, 0.1, this.sfx); this.tone(160, t, 0.28, { gain: 0.15, glide: 65 }); },
   splash() {
     const t = this.now();
@@ -778,7 +780,7 @@ function draftCards(R) {
 }
 function vmax() { return PHYS.VMAX * (G.run ? G.run.mods.power : 1); }
 function startLevel(n) {
-  G.level = n; G.tutorial = n < 0;
+  G.level = n; G.capn = 0; G.tutorial = n < 0;
   G.w = G.tutorial ? window.GEN.makeBurrowWorld(G.run.mods) : window.GEN.makeGenWorld(n, G.run.mods);
   G.ball = makeBall(G.w.start.x, G.w.start.y);
   G.lastSafe = { x: G.w.start.x, y: G.w.start.y }; G.safeT = 0; G.airT = 0;
@@ -1048,7 +1050,7 @@ function plantSprout(x, y, count) {
     if (t === '#' || t === '~') {
       if (t === '#' && tileAt(G.w, tx, ty - 1) !== '.' ) return;
       const sp = G.sprouts || (G.sprouts = []);
-      const F = G.run.falls || (G.run.falls = []), note = F.length;
+      const F = G.run.falls || (G.run.falls = []), note = (G.capn = (G.capn || 0) + 1) - 1;      // counts per level so the recap matches
       if (!G.tutorial && F.length < 300) F.push({ lv: G.level, x: tx * TS + 8 });
       sp.push({ x: tx * TS + 8, y: ty * TS, t: 0, sq: 0, water: t === '~', note }); if (sp.length > 8) sp.shift();
       if (count) { G.run.spores++; G.sporePop = 1; }
@@ -1584,7 +1586,7 @@ const HEART = ['.##.##.', '#######', '.#####.', '..###..', '...#...'];
 function drawGardenCaps(t) { const g = G.garden; if (g && g.caps) drawSprouts(t, g.caps.filter(c => c.t > 0)); }
 function drawFallCount() {
   const g = G.garden; if (!g || !g.caps || g.capsT < 3.6) return;
-  const n = G.run.spores, a = Math.min(1, (g.capsT - 3.6) * 1.5), s = n ? `${n} fall${n === 1 ? '' : 's'}  -  ${n} thing${n === 1 ? '' : 's'} grown` : 'not one fall. nothing needed to grow';
+  const n = G.run.spores, m = g.caps.length, a = Math.min(1, (g.capsT - 3.6) * 1.5), s = n ? `${n} fall${n === 1 ? '' : 's'}  -  ${m} thing${m === 1 ? '' : 's'} grown` : 'not one fall. nothing needed to grow';
   ctx.globalAlpha = a; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) text(s, VW / 2 + dx, 30 + dy, 2, '#0d1a1a', 'center'); text(s, VW / 2, 30, 2, '#c8fff4', 'center'); ctx.globalAlpha = 1;
 }
 function drawGardenFront(t) {
