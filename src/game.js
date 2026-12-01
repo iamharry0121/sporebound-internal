@@ -266,6 +266,12 @@ const AU = {
     this.pluck(mtof(sc[Math.min(combo - 1, sc.length - 1)]), t, 0.14, this.sfx);
     this.tone(240, t, 0.25, { gain: 0.14, glide: 95 });
   },
+  chain(n) { const t = this.now(), sc = [74, 77, 79, 81, 84, 86, 89, 91, 93, 96]; const m = sc[Math.min(n - 1, sc.length - 1)]; this.pluck(mtof(m), t, 0.13, this.sfx); if (n > 2) this.pluck(mtof(m + 12), t + 0.05, 0.05, this.sfx); },
+  charge(p) { const t = this.now(); this.tone(260 + p * 520, t, 0.05, { type: 'triangle', gain: 0.025 + p * 0.02 }); },
+  perfect() { const t = this.now(); [86, 93, 98].forEach((n, i) => this.pluck(mtof(n), t + i * 0.035, 0.09, this.sfx)); },
+  thump(k) { const t = this.now(); this.tone(90, t, 0.18, { gain: 0.1 + k * 0.12, glide: 45 }); this.noise(t, 0.12, { gain: 0.05 + k * 0.06, freq: 260 }); },
+  chord() { const t = this.now(); [62, 66, 69, 74, 78].forEach((n, i) => this.tone(mtof(n), t + i * 0.04, 1.8, { type: 'triangle', gain: 0.05, attack: 0.03 })); [86, 90, 93].forEach((n, i) => this.pluck(mtof(n), t + 0.25 + i * 0.08, 0.08, this.sfx)); },
+  bloomChime() { const t = this.now(); [69, 74, 78, 81, 86].forEach((n, i) => this.pluck(mtof(n + 12), t + i * 0.07, 0.11, this.sfx)); this.tone(mtof(62), t, 1.6, { type: 'triangle', gain: 0.06, attack: 0.05 }); },
   cap() { const t = this.now(); this.pluck(mtof(69), t, 0.1, this.sfx); this.tone(160, t, 0.28, { gain: 0.15, glide: 65 }); },
   splash() {
     const t = this.now();
@@ -879,7 +885,13 @@ const release = e => {
   }
   if (e.pointerId !== aimPointer) return;
   aimPointer = null;
-  if (G.aim && G.phase === 'play' && canSling()) { const v = aimVector(); if (v.p > 0.06) fling(v.vx, v.vy, v.p); }
+  if (G.aim && G.phase === 'play' && canSling()) {
+    const v = aimVector();
+    if (v.p >= SWEET[0] && v.p <= SWEET[1]) {
+      const k = 1.06 / v.p; fling(v.vx * k, v.vy * k, 1); AU.perfect(); G.hitstop = Math.max(G.hitstop || 0, 0.05);
+      popup('Perfect!', G.ball.x, G.ball.y - 16, '#ffffff'); VX.ring(G.ball.x, G.ball.y, 26, { col: '#9ff4ff', speed: 200 });
+    } else if (v.p > 0.06) fling(v.vx, v.vy, v.p);
+  }
   G.aim = null;
 };
 screen.addEventListener('pointerup', release);
@@ -956,6 +968,7 @@ let sensI = (() => { try { const v = +localStorage.getItem('sporebound_sens'); r
 function setSens(d) { sensI = Math.max(0, Math.min(SENS.length - 1, sensI + d)); try { localStorage.setItem('sporebound_sens', String(sensI)); } catch (e) { } AU.tick(); }
 const SENS_ROW = { y: 206, l: VW / 2 - 50, r: VW / 2 + 50 }, MENU_ROW = { y: 232 }, FULL_ROW = { y: 250 }, FX_ROW = { y: 268 };
 function toMenu() { G.paused = false; G.shop = null; G.aim = null; G.kbAim.on = false; G.oracle = null; G.state = 'title'; G.menu = 0; AU.ui(); }
+const SWEET = [0.8, 0.93];      // release in here for a perfect fling
 function aimVector() {
   const a = G.aim, dx = a.sx - a.x, dy = a.sy - a.y, d = Math.hypot(dx, dy);
   const p = Math.min(1, d / (110 / SENS[sensI]));
@@ -1047,9 +1060,33 @@ function updateSprouts(dt) {
     s.t += dt; if (s.sq > 0) s.sq = Math.max(0, s.sq - dt * 4);
     const top = s.y - sproutH(s) + 4;
     if (G.phase === 'play' && s.t > 1.2 && b.vy > 40 && Math.abs(b.x - s.x) < 10 && b.y + PHYS.R > top - 2 && b.y + PHYS.R < top + 8) {
-      b.y = top - PHYS.R; b.vy = -Math.max(380, b.vy * 0.75); s.sq = 1; AU.cap(); resetAirCharges();
+      b.y = top - PHYS.R; b.vy = -Math.max(380, b.vy * 0.75); s.sq = 1; AU.cap(); resetAirCharges(); capBounce(s, top);
       burst(s.x, top, 6, { color: ['#9ff4ff', '#e0fff8'], speed: 60, life: 0.4 });
     }
+  }
+}
+const flyers = [], hudPop = { fly: 0, dna: 0 };
+function flyToHud(wx, wy, kind, col) { for (let i = 0; i < 4; i++) flyers.push({ x: wx - G.cam.x, y: wy - G.cam.y, kind, col, t: -i * 0.04, a: Math.random() * 6.28 }); }
+function drawFlyers(dt) {
+  const T = { fly: [VW - 190 + 42, 11], dna: [DNA.x + DNA.w / 2, DNA.y + DNA.h * 0.5] };
+  for (const f of flyers) {
+    f.t += dt; if (f.t < 0) continue;
+    const k = Math.min(1, f.t / 0.55), e = k * k * (3 - 2 * k), [tx, ty] = T[f.kind];
+    const x = f.x + (tx - f.x) * e + Math.sin(f.a) * 30 * Math.sin(k * Math.PI), y = f.y + (ty - f.y) * e - 30 * Math.sin(k * Math.PI);
+    ctx.fillStyle = f.col; ctx.globalAlpha = 1; ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+    if (k >= 1 && !f.done) { f.done = true; hudPop[f.kind] = 1; }
+  }
+  for (let i = flyers.length - 1; i >= 0; i--) if (flyers[i].done) flyers.splice(i, 1);
+  hudPop.fly = Math.max(0, hudPop.fly - dt * 4); hudPop.dna = Math.max(0, hudPop.dna - dt * 3);
+}
+function capBounce(s, top) {
+  const b = G.ball; G.capChain = (G.capChain || 0) + 1; s.bloom = 1;
+  if (G.capChain > 1) { AU.chain(G.capChain); popup('x' + G.capChain, b.x, b.y - 14, G.capChain >= 4 ? '#ffe9a8' : '#9ff4ff'); G.chainPop = 1; }
+  if (!G.run.capMoment) {      // the first time a fall pays you back
+    G.run.capMoment = true; G.slowT = 0.9; AU.bloomChime(); if (tipNow && tipNow.id === 'sprout') tipNow = null;
+    G.banner = { s: 'every miss grows something', t: 0 };
+    burst(s.x, top, 24, { color: ['#9ff4ff', '#e0fff8', '#ffffff'], speed: 120, life: 0.9, g: 20 });
+    VX.ring(s.x, top, 40, { col: '#9ff4ff', speed: 120 });
   }
 }
 function dot(x, y, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), 1, 1); }
@@ -1060,6 +1097,10 @@ function drawSprouts(t, list) {      // the glowcap that grows where you fell
     if (s.t < 0.4) { if (Math.random() < 0.5) dot(s.x + (Math.random() - 0.5) * 6, s.y - Math.random() * 6, '#9ff4ff'); continue; }
     const k = sproutH(s) / (g[3] * 0.8), sq = Math.sin(s.sq * Math.PI) * s.sq;
     const w = Math.round(g[2] * 0.8 * Math.min(1, 0.4 + k * 0.6) * (1 + sq * 0.15)), h = Math.max(1, Math.round(g[3] * 0.8 * k * (1 - sq * 0.2)));
+    if (s.bloom > 0) {        // blooms open for a moment when you bounce on it
+      s.bloom = Math.max(0, s.bloom - 1 / 60 * 1.6);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = s.bloom * 0.5; ctx.fillStyle = '#9ff4ff'; VX.disc(ctx, s.x, s.y - h * 0.7, 6 + (1 - s.bloom) * 16, 1); ctx.restore();
+    }
     ctx.drawImage(IMG.tp, g[0], g[1], g[2], g[3], Math.round(s.x - w / 2), Math.round(s.y - h), w, h);
     if (Math.sin(t * 3 + s.x) > 0.96) dot(s.x + (Math.random() - 0.5) * 14, s.y - h - Math.random() * 6, '#e0fff8');
   }
@@ -1112,7 +1153,11 @@ function fixedUpdate(dt) {
     if (!canSling()) { G.kbAim.on = false; if (G.aim) G.aim = null; }
     if (G.hopBuf > 0) { G.hopBuf -= dt; if (b.grounded && !wasGround) hop(); }
     if (b.grounded) { resetAirCharges(); if (!wasGround && preVy > 300) { fx('dust', b.x, b.y + 3, { sc: 0.7 }); } }
+    if (b.grounded) G.capChain = 0;
     if (!wasGround && b.grounded && preVy > 110) {
+      const lk = Math.min(1, preVy / 520);
+      burst(b.x, b.y + 5, 3 + Math.round(lk * 9), { color: ['#cbb894', '#8a7a62', '#e3d3ac'], speed: 30 + lk * 90, life: 0.35 + lk * 0.2, g: 160 });
+      if (preVy > 300) AU.thump(lk);
       b.land = Math.min(1, preVy / 420);
       if (preVy > 200) { VX.ring(b.x, b.y + 5, 8 + preVy / 28); VX.sparkBurst(b.x, b.y + 4, 2 + Math.round(preVy / 120), { angle: -Math.PI / 2, spread: 2.8, speed: 70 + preVy / 5, col: '#e3d3ac', life: 0.25, g: 400 }); }
       if (preVy > 420) VX.kick(0.12, 0, 2);
@@ -1127,7 +1172,7 @@ function fixedUpdate(dt) {
         VX.sparkBurst(b.x, b.y + 4, 10, { angle: -Math.PI / 2, spread: 2.4, speed: 190, col: '#9ff4ff', life: 0.35 }); VX.ring(b.x, b.y + 6, 26, { col: '#9ff4ff', speed: 160 }); VX.kick(0.08, 0, 2);
         if (e.combo > 1) popup('x' + e.combo, b.x, b.y - 10, '#9ff4ff');
       } else if (e.t === 'fly') {
-        AU.fly(); G.flies++;
+        AU.fly(); G.flies++; flyToHud(e.f.x, e.f.y, 'fly', '#eaff8a'); if (R.dna < R.dnaMax) flyToHud(e.f.x, e.f.y, 'dna', '#d8ffd0');
         const heal = Math.min(R.dnaMax - R.dna, R.flyHeal); R.dna += heal;
         fx('sparkG', e.f.x, e.f.y, { sc: 1 }); VX.sparkBurst(e.f.x, e.f.y, 10, { col: '#eaff8a', speed: 120, life: 0.4, curve: 5 });
         popup(heal > 0 ? `+${Math.round(heal)} DNA` : 'Firefly!', e.f.x, e.f.y - 10, '#eaff8a');
@@ -1227,7 +1272,7 @@ function artifactFound() {
   G.phase = 'cleared'; G.phaseT = 0;
   if (G.tutorial) { try { localStorage.setItem('sporebound_burrow', '1'); } catch (e) { } }
   else if (!G.artifacts.includes(G.level)) G.artifacts.push(G.level);
-  AU.holed(true);
+  AU.holed(true); AU.chord(); G.slowT = 0.7; G.beamT = 1;
   const g = G.w.goal, col = G.w.L.info.artifact[2];
   fx('light', g.x, g.y, { sc: 1 }); fx('sparkG', g.x, g.y, { sc: 1.6 });
   burst(g.x, g.y, 34, { color: [col, '#ffffff', '#fff6c0'], speed: 140, life: 1.2, g: 30 });
@@ -1975,12 +2020,15 @@ function drawAim(t) {
   ctx.globalAlpha = 1;
   const bw = 30, bx = Math.round(b.x - bw / 2), by = Math.round(b.y + 10);
   ctx.fillStyle = '#1a1424'; ctx.fillRect(bx - 1, by - 1, bw + 2, 5);
-  const pc = v.p > 0.85 ? '#ff8a6a' : v.p > 0.5 ? '#ffd86b' : '#9fe08a';
+  const sweet = v.p >= SWEET[0] && v.p <= SWEET[1];
+  const pc = sweet ? '#ffffff' : v.p > 0.85 ? '#ff8a6a' : v.p > 0.5 ? '#ffd86b' : '#9fe08a';
+  ctx.fillStyle = '#9ff4ff'; ctx.globalAlpha = 0.5; ctx.fillRect(bx + Math.round(bw * SWEET[0]), by - 2, Math.round(bw * (SWEET[1] - SWEET[0])), 1); ctx.globalAlpha = 1;
+  if (sweet) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.25 + Math.sin(t * 20) * 0.1; ctx.fillStyle = '#9ff4ff'; VX.disc(ctx, b.x, b.y, 12, 1); ctx.restore(); }
   ctx.fillStyle = pc; ctx.fillRect(bx, by, Math.round(bw * v.p), 3);
   const L = Math.hypot(v.vx, v.vy) || 1, ux = v.vx / L, uy = v.vy / L;
   if (G.aim) {
     const bucket = Math.floor(v.p * 10);
-    if (bucket !== G.aim.lastBucket) { G.aim.lastBucket = bucket; AU.tick(); }
+    if (bucket !== G.aim.lastBucket) { G.aim.lastBucket = bucket; AU.charge(v.p); }
     // the pull band: two strands from either side of the spore back to where you're pulling
     const pull = 10 + v.p * 40, hx = b.x - ux * pull, hy = b.y - uy * pull, nx = -uy * 5, ny = ux * 5;
     const band = (x0, y0, x1, y1) => { const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0)); for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + (x1 - x0) * i / n), Math.round(y0 + (y1 - y0) * i / n), 1, 1); };
@@ -2242,11 +2290,12 @@ function drawWorldBackground(t) {
   if (alt < 0) { ctx.fillStyle = `rgba(6,14,24,${Math.min(0.62, -alt / 120)})`; ctx.fillRect(0, 0, VW, VH); }
   else { ctx.fillStyle = `rgba(255,248,225,${Math.min(0.22, alt / 160)})`; ctx.fillRect(0, 0, VW, VH); }
 }
-function drawBeacon(g, t, col) {
-  const top = G.cam.y - 20, h = g.y - top; if (h < 30) return;
+function drawBeacon(g, t, col, k = 1) {
+  const top = G.cam.y - 20 + (g.y - G.cam.y + 20) * (1 - k), h = g.y - top; if (h < 4) return;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const pulse = 0.75 + 0.25 * Math.sin(t * 2.2);
-  for (const [w, a] of [[22, 0.05], [10, 0.09], [3, 0.2]]) {
+  for (const [w0, a0] of [[22, 0.05], [10, 0.09], [3, 0.2]]) {
+    const w = w0 * (k < 1 ? 1 + (1 - k) * 1.5 : 1), a = a0 * (k < 1 ? 1 + (1 - k) * 3 : 1);
     const gr = ctx.createLinearGradient(0, top, 0, g.y); gr.addColorStop(0, col + '00'); gr.addColorStop(0.6, col); gr.addColorStop(1, col);
     ctx.globalAlpha = a * pulse; ctx.fillStyle = gr; ctx.fillRect(Math.round(g.x - w / 2), top, w, h);
   }
@@ -2377,7 +2426,7 @@ function renderPlay(t, dt) {
     pill(x, y, w2); text(msg, sg.x, y + 3, 1, MEM.text, 'center');
   }
   if (w.garden) { const g = G.garden; for (const p of g.peds) drawPedestal(p, t); const e = g.elder, sq = e.hug > 0 ? Math.sin(Math.min(1, (1.6 - e.hug) / 1.6) * Math.PI) * 0.06 : 0; ctx.save(); ctx.translate(e.x, e.gy); ctx.scale(1 + sq, 1 - sq); CB.anim(ctx, 'el_sleep', t * 3, 0, 0, -1); ctx.restore(); drawFigure(w.goal.x + 2, w.goal.y + 26, t); }
-  else if (!(G.level === 0 && !G.run.elderDone)) { drawBeacon(w.goal, t, L.info.artifact[2] || '#9ff4dc'); drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0); }   // level 1's artifact only shows after the Elder has had you
+  else if (!(G.level === 0 && !G.run.elderDone)) { drawBeacon(w.goal, t, L.info.artifact[2] || '#9ff4dc', G.phase === 'cleared' ? Math.max(0, 1 - G.phaseT * 1.6) : 1); drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0); }   // level 1's artifact only shows after the Elder has had you
   for (const p of w.pads) drawPad(p);
   for (let i = 0; i < G.trail.length; i++) { ctx.globalAlpha = i / G.trail.length * 0.5; ctx.fillStyle = '#fff2cc'; ctx.fillRect(Math.round(G.trail[i].x), Math.round(G.trail[i].y), 1, 1); }
   ctx.globalAlpha = 1;
@@ -2434,13 +2483,19 @@ function renderPlay(t, dt) {
   }
   text(String(G.run.spores), VW - sw + 19, 7, 1, G.sporePop > 0.5 ? '#ffffff' : '#9ff4ff');
   ctx.fillStyle = '#eaff8a'; ctx.fillRect(VW - sw + 40, 10, 2, 2); ctx.globalAlpha = 0.4; ctx.fillRect(VW - sw + 39, 9, 4, 4); ctx.globalAlpha = 1;
-  text(String(G.flies), VW - sw + 46, 7, 1, '#eaff8a');
+  text(String(G.flies), VW - sw + 46, 7 - Math.round(Math.sin(hudPop.fly * Math.PI) * 3), 1, hudPop.fly > 0.4 ? '#ffffff' : '#eaff8a');
   text(altS, VW - sw + 70, 7, 1, alt < 0 ? '#9fb8ff' : '#ffe9a8');
   text(fmtTime(G.time), VW - sw + 112, 7, 1, MEM.text);
   text(AU.muted ? 'M:off' : 'M:on', VW - 12, 7, 1, MEM.dim, 'right');
   const jumps = G.ball.jumps || 0;
   if (G.run.airJumps > 0) for (let i = 0; i < G.run.airJumps; i++) pxCircle(ctx, 40 + i * 8, 24, 2, i < jumps ? '#c9a2ff' : '#3a3050');
   drawDNABar(t);
+  if (hudPop.dna > 0) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = hudPop.dna * 0.35; ctx.fillStyle = '#d8ffd0'; ctx.fillRect(DNA.x - 2, DNA.y - 2, DNA.w + 4, DNA.h + 4); ctx.restore(); }
+  drawFlyers(1 / 60);
+  if (G.banner) {      // a line that lands the moment
+    const B = G.banner; B.t += 1 / 60; const a = Math.min(1, B.t * 2, (3.2 - B.t) * 1.5);
+    if (a <= 0) G.banner = null; else { ctx.globalAlpha = a; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) text(B.s, VW / 2 + dx, VH * 0.3 + dy, 2, '#0d1a1a', 'center'); text(B.s, VW / 2, VH * 0.3, 2, '#c8fff4', 'center'); ctx.globalAlpha = 1; }
+  }
   drawSegSlots(t);
   drawOracle(t);
   drawTouchButtons();
@@ -2625,7 +2680,8 @@ function frame(now) {
   if (screen.style.cursor !== cur) screen.style.cursor = cur;   // the toxin reticle replaces the cursor in play
   const airAim = G.state === 'play' && G.phase === 'play' && (G.aim || G.kbAim.on) && G.ball && !grounded();
   if (G.odSlow > 0 && !G.paused) G.odSlow -= dt;
-  G.ts += ((airAim ? 0.3 : G.odSlow > 0 ? 0.5 : 1) - G.ts) * Math.min(1, dt * 14);
+  if (G.slowT > 0 && !G.paused) G.slowT -= dt;
+  G.ts += ((airAim ? 0.3 : G.slowT > 0 ? 0.3 : G.odSlow > 0 ? 0.5 : 1) - G.ts) * Math.min(1, dt * 14);
   if (G.hitstop > 0 && !G.paused) G.hitstop -= dt;                    // freeze frames: a beat of stillness on big hits
   else if (G.state === 'play' && !G.paused && !G.photoFreeze) { acc += dt * G.ts; while (acc >= PHYS.DT) { fixedUpdate(PHYS.DT); acc -= PHYS.DT; if (G.state !== 'play') break; } }
   if (G.state === 'end') G.endT += dt;
