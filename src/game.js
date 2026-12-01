@@ -272,6 +272,7 @@ const AU = {
   thump(k) { const t = this.now(); this.tone(90, t, 0.18, { gain: 0.1 + k * 0.12, glide: 45 }); this.noise(t, 0.12, { gain: 0.05 + k * 0.06, freq: 260 }); },
   chord() { const t = this.now(); [62, 66, 69, 74, 78].forEach((n, i) => this.tone(mtof(n), t + i * 0.04, 1.8, { type: 'triangle', gain: 0.05, attack: 0.03 })); [86, 90, 93].forEach((n, i) => this.pluck(mtof(n), t + 0.25 + i * 0.08, 0.08, this.sfx)); },
   bloomChime() { const t = this.now(); [69, 74, 78, 81, 86].forEach((n, i) => this.pluck(mtof(n + 12), t + i * 0.07, 0.11, this.sfx)); this.tone(mtof(62), t, 1.6, { type: 'triangle', gain: 0.06, attack: 0.05 }); },
+  capPop(i, quiet) { const t = this.now(), sc = [62, 65, 67, 69, 72, 74, 77, 79, 81, 84, 86, 89, 91, 93, 96]; this.pluck(mtof(sc[i % sc.length] + 12), t, quiet ? 0.05 : 0.1, this.sfx); if (!quiet) this.tone(700, t, 0.06, { gain: 0.04, glide: 1400 }); },
   cap() { const t = this.now(); this.pluck(mtof(69), t, 0.1, this.sfx); this.tone(160, t, 0.28, { gain: 0.15, glide: 65 }); },
   splash() {
     const t = this.now();
@@ -761,7 +762,7 @@ function newRun() {
   return { dna: 100, dnaMax: 100, dnaShown: 100, dnaLag: 100, splashCost: 1, mods: Object.assign({}, window.SB.DEFAULT_MODS),
     preview: 1, flyHeal: 10, secondWind: false, lure: false, airJumps: 0, airSlings: 1, trueSight: false, undertow: false,
     toxDmg: 1, toxCd: 0.32, thorns: false, devour: false,
-    owned: {}, order: [], drafts: 0, pity: 0, spores: 0, segs: [], segCd: {}, dry: 0 };
+    owned: {}, order: [], drafts: 0, pity: 0, spores: 0, segs: [], segCd: {}, dry: 0, falls: [] };
 }
 function draftCards(R) {
   const pool = MUTATIONS.filter(m => (R.owned[m.id] || 0) < m.max);
@@ -1047,7 +1048,9 @@ function plantSprout(x, y, count) {
     if (t === '#' || t === '~') {
       if (t === '#' && tileAt(G.w, tx, ty - 1) !== '.' ) return;
       const sp = G.sprouts || (G.sprouts = []);
-      sp.push({ x: tx * TS + 8, y: ty * TS, t: 0, sq: 0, water: t === '~' }); if (sp.length > 8) sp.shift();
+      const F = G.run.falls || (G.run.falls = []), note = F.length;
+      if (!G.tutorial && F.length < 300) F.push({ lv: G.level, x: tx * TS + 8 });
+      sp.push({ x: tx * TS + 8, y: ty * TS, t: 0, sq: 0, water: t === '~', note }); if (sp.length > 8) sp.shift();
       if (count) { G.run.spores++; G.sporePop = 1; }
       if (!G.run.sprouted) { G.run.sprouted = true; G.sproutMsg = 2.5; }
       return;
@@ -1058,6 +1061,7 @@ function updateSprouts(dt) {
   const b = G.ball;
   for (const s of G.sprouts || []) {
     s.t += dt; if (s.sq > 0) s.sq = Math.max(0, s.sq - dt * 4);
+    if (!s.popped && s.t > 0.45) { s.popped = true; s.sq = 1; AU.capPop(s.note || 0); burst(s.x, s.y - 10, 8, { color: ['#9ff4ff', '#e0fff8', '#c8fff0'], speed: 70, life: 0.6, g: -20 }); }
     const top = s.y - sproutH(s) + 4;
     if (G.phase === 'play' && s.t > 1.2 && b.vy > 40 && Math.abs(b.x - s.x) < 10 && b.y + PHYS.R > top - 2 && b.y + PHYS.R < top + 8) {
       b.y = top - PHYS.R; b.vy = -Math.max(380, b.vy * 0.75); s.sq = 1; AU.cap(); resetAirCharges(); capBounce(s, top);
@@ -1078,6 +1082,21 @@ function drawFlyers(dt) {
   }
   for (let i = flyers.length - 1; i >= 0; i--) if (flyers[i].done) flyers.splice(i, 1);
   hudPop.fly = Math.max(0, hudPop.fly - dt * 4); hudPop.dna = Math.max(0, hudPop.dna - dt * 3);
+}
+function drawRecap(t) {      // this level's falls, popping up along the way you came
+  const F = (G.run.falls || []).filter(f => f.lv === G.level); if (G.tutorial || !F.length) return;
+  const w = G.w, x0 = VW / 2 - 150, x1 = VW / 2 + 150, y = 258, span = (w.goal.x - w.start.x) || 1;
+  membrane(VW / 2 - 160, 238, 320, 34, 10, { dots: 8 });
+  ctx.fillStyle = '#2c4a46'; ctx.fillRect(x0, y + 1, x1 - x0, 1);
+  const gap = Math.min(0.22, 2.2 / F.length), g = SPR.glow;
+  F.forEach((f, i) => {
+    const tt = G.phaseT - 0.5 - i * gap; if (tt < 0) return;
+    if (!f.shown) { f.shown = true; AU.capPop(i, F.length > 12); }
+    const k = Math.min(1, tt / 0.25), sc = k < 1 ? k * 1.3 : 1 + Math.max(0, 0.3 - (tt - 0.25) * 2) * 0, x = x0 + Math.max(0, Math.min(1, (f.x - w.start.x) / span)) * (x1 - x0);
+    const W2 = Math.round(10 * sc), H2 = Math.round(8 * sc);
+    ctx.drawImage(IMG.tp, g[0], g[1], g[2], g[3], Math.round(x - W2 / 2), y - H2 + 1, W2, H2);
+  });
+  ctx.fillStyle = '#fff6e0'; ctx.fillRect(x0 - 2, y - 2, 3, 3); ctx.fillStyle = w.L.info.artifact[2]; ctx.fillRect(x1 - 1, y - 2, 3, 3);
 }
 function capBounce(s, top) {
   const b = G.ball; G.capChain = (G.capChain || 0) + 1; s.bloom = 1;
@@ -1311,6 +1330,11 @@ function startGarden() {
   VX.clear(); G.fade = 0; G.leaving = false; VX.iris(1, VW / 2, VH * 0.55, 1.2);
   popup('Every spore you left behind took root here.', G.ball.x + 30, G.ball.y - 24, '#d8ffd0');
 }
+function gardenGround(x) {
+  const tx = Math.floor(x / TS);
+  for (let ty = Math.floor((G.w.goal.y - 140) / TS); ty < Math.floor(G.w.goal.y / TS) + 12; ty++) if (tileAt(G.w, tx, ty) === '#' && tileAt(G.w, tx, ty - 1) !== '#') return ty * TS;
+  return null;
+}
 function gardenUpdate(dt) {
   const w = G.w, b = G.ball, g = G.garden;
   for (const p of w.pads) if (p.grow < 1 && G.roomT > p.delay) {
@@ -1353,6 +1377,7 @@ function gardenUpdate(dt) {
   for (const q of g.lens) { q.ph += dt * 4; q.x += q.vx * dt; q.y += (q.vy + Math.sin(q.ph) * 30) * dt; }
   g.lens = g.lens.filter(q => q.x > -10 && q.y < VH + 10);
   if (g.nameT >= 0) g.nameT += dt;
+  if (g.caps) { g.capsT += dt; for (const c of g.caps) { c.t += dt; if (c.sq > 0) c.sq = Math.max(0, c.sq - dt * 4); if (!c.popped && c.t > 0.45) { c.popped = true; c.sq = 1; if (c.note < 30) AU.capPop(c.note, c.note > 14); burst(c.x, c.y - 10, 4, { color: ['#9ff4ff', '#e0fff8'], speed: 50, life: 0.5, g: -20 }); } } }
 }
 const FINALE = 'You fell, and every time you fell, something grew. Look how much you grew. Bounce back, little spore. Always.';
 function gardenFinale() {
@@ -1363,6 +1388,12 @@ function gardenFinale() {
   VX.sparkBurst(g.x, g.y - 10, 60, { col: '#fff2cc', speed: 300, life: 1, curve: 6 }); VX.ring(g.x, g.y, 140, { flat: 1, speed: 220, col: '#d8ffd0' }); VX.kick(0.3);
   for (const p of G.w.pads) p.squish = 1;
   G.garden.nameT = 0;
+  const F = G.run.falls || [], n = Math.min(F.length, 80), caps = [];
+  for (let i = 0; i < n; i++) {
+    const x = g.x + (i % 2 ? 1 : -1) * (40 + ((i * 37) % 230)), gy = gardenGround(x);
+    if (gy != null) caps.push({ x, y: gy, t: -0.4 - i * Math.min(0.08, 3 / n), sq: 0, note: i });
+  }
+  G.garden.caps = caps; G.garden.capsT = 0;
   for (let k = 0; k < 40; k++) G.garden.petals.push({ x: g.x + (Math.random() - 0.5) * 60, y: g.y - 20, vx: (Math.random() - 0.5) * 160, vy: -40 - Math.random() * 90, ph: Math.random() * 6, t: 0, c: k % 3 ? '#ffc6df' : '#fff0f6' });
   const hi = FINALE.indexOf('Bounce back');
   G.oracle = { line: FINALE, hl: [hi, hi + 'Bounce back'.length], t: -0.2, dur: 1.2 + FINALE.length * 0.045 + 3, chars: 0 };
@@ -1550,6 +1581,12 @@ function gardenPost(t) {      // soft bloom over the whole frame, big petals swe
   ctx.fillStyle = v; ctx.fillRect(0, 0, VW, VH);
 }
 const HEART = ['.##.##.', '#######', '.#####.', '..###..', '...#...'];
+function drawGardenCaps(t) { const g = G.garden; if (g && g.caps) drawSprouts(t, g.caps.filter(c => c.t > 0)); }
+function drawFallCount() {
+  const g = G.garden; if (!g || !g.caps || g.capsT < 3.6) return;
+  const n = G.run.spores, a = Math.min(1, (g.capsT - 3.6) * 1.5), s = n ? `${n} fall${n === 1 ? '' : 's'}  -  ${n} thing${n === 1 ? '' : 's'} grown` : 'not one fall. nothing needed to grow';
+  ctx.globalAlpha = a; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) text(s, VW / 2 + dx, 30 + dy, 2, '#0d1a1a', 'center'); text(s, VW / 2, 30, 2, '#c8fff4', 'center'); ctx.globalAlpha = 1;
+}
 function drawGardenFront(t) {
   const g = G.garden, e = g.elder, b = G.ball;
   for (const q of g.petals) { ctx.globalAlpha = Math.min(1, (9 - q.t) / 1.5); ctx.fillStyle = q.c; const fl = Math.sin(q.ph) > 0; ctx.fillRect(Math.round(q.x), Math.round(q.y), fl ? 2 : 1, fl ? 1 : 2); }
@@ -2414,7 +2451,7 @@ function renderPlay(t, dt) {
     for (let gx = Math.floor((cam.x - 140) / CHUNK_PX); gx <= Math.floor((cam.x + VW + 140) / CHUNK_PX); gx++)
       for (const [name, px, py] of L.chunk(gx, gy).deco) spr(ctx, name, px, py);
   for (const [ccx, ccy, c] of vis) ctx.drawImage(c.terr, ccx * CHUNK_PX, ccy * CHUNK_PX - TS);
-  if (w.garden) { drawBlossom(t); drawPetalCarpet(t); drawSpiritMotes(t); }
+  if (w.garden) { drawBlossom(t); drawPetalCarpet(t); drawGardenCaps(t); drawSpiritMotes(t); }
   drawFlora(t, false);
   for (const c of w.caps) if (Math.abs(c.ox - cam.x - VW / 2) < VW) drawCap(c);
   drawSprouts(t);
@@ -2500,6 +2537,7 @@ function renderPlay(t, dt) {
   drawOracle(t);
   drawTouchButtons();
   drawTips();
+  if (G.w && G.w.garden) drawFallCount();
   drawObjective(t);
   if (G.tutorial && G.phase === 'play') { const m = G.touch ? 'Skip tutorial  >' : 'Skip tutorial (K)  >', w2 = textWidth(m) + 14; pill(VW - w2 - 8, 26, w2); text(m, VW - 8 - w2 / 2, 29, 1, MEM.dim, 'center'); }
   if (G.stuckHint && G.phase === 'play') { membrane(VW / 2 - 90, VH - 48, 180, 26, 8); text(G.touch ? 'Stuck? Tap here to get out' : 'Stuck? Click here or press R', VW / 2, VH - 39, 1, '#9ff4dc', 'center'); }
@@ -2526,6 +2564,7 @@ function renderPlay(t, dt) {
     text(`"${A[1]}"`, VW / 2, 176, 1, MEM.text, 'center');
     if (G.tutorial) text('Nothing from the Burrow carries over. Good luck.', VW / 2, 194, 1, '#9ff4ff', 'center'); else text(G.roomSpores ? `Fell ${G.roomSpores} time${G.roomSpores === 1 ? '' : 's'} (each fall grows in the garden)  -  ${fmtTime(G.roomT)}` : `Not a single fall  -  ${fmtTime(G.roomT)}`, VW / 2, 194, 1, '#9ff4ff', 'center');
     if (G.phaseT > 1.2) { ctx.globalAlpha = k * (0.5 + 0.5 * Math.sin(t * 4)); text(G.touch ? 'Tap to continue' : 'Space or click to continue', VW / 2, 214, 1, MEM.dim, 'center'); }
+    ctx.globalAlpha = k; drawRecap(t);
     ctx.globalAlpha = 1;
   }
   if (G.sproutMsg > 0 && !G.cine) { ctx.globalAlpha = Math.min(1, G.sproutMsg); const m = 'Where you fall, a glowcap grows. Bounce on it.', mw = textWidth(m) + 16; pill(VW / 2 - mw / 2, 56, mw); text(m, VW / 2, 59, 1, '#9ff4ff', 'center'); ctx.globalAlpha = 1; }
