@@ -2242,6 +2242,31 @@ function drawWorldBackground(t) {
   if (alt < 0) { ctx.fillStyle = `rgba(6,14,24,${Math.min(0.62, -alt / 120)})`; ctx.fillRect(0, 0, VW, VH); }
   else { ctx.fillStyle = `rgba(255,248,225,${Math.min(0.22, alt / 160)})`; ctx.fillRect(0, 0, VW, VH); }
 }
+function drawBeacon(g, t, col) {
+  const top = G.cam.y - 20, h = g.y - top; if (h < 30) return;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const pulse = 0.75 + 0.25 * Math.sin(t * 2.2);
+  for (const [w, a] of [[22, 0.05], [10, 0.09], [3, 0.2]]) {
+    const gr = ctx.createLinearGradient(0, top, 0, g.y); gr.addColorStop(0, col + '00'); gr.addColorStop(0.6, col); gr.addColorStop(1, col);
+    ctx.globalAlpha = a * pulse; ctx.fillStyle = gr; ctx.fillRect(Math.round(g.x - w / 2), top, w, h);
+  }
+  ctx.fillStyle = col;
+  for (let i = 0; i < 10; i++) {      // motes riding up the light
+    const k = (t * 0.35 + i / 10) % 1, y = g.y - k * h, x = g.x + Math.sin(t * 2 + i * 2.3) * 4;
+    ctx.globalAlpha = (1 - k) * 0.8; ctx.fillRect(Math.round(x), Math.round(y), 1, 2);
+  }
+  ctx.restore();
+}
+function drawObjective(t) {      // always say what you're looking for and how far it is
+  const w = G.w; if (!w || w.garden || G.phase !== 'play' || !G.ball || CB.elderActive() || (G.level === 0 && !G.run.elderDone)) return;
+  const dx = w.goal.x - G.ball.x, dy = w.goal.y - G.ball.y, m = Math.round(Math.hypot(dx, dy) / TS);
+  const name = G.tutorial ? 'the light' : w.L.info.artifact[0].replace(/^The /, 'the ');
+  const s = `Find ${name}  ${m}m`, tw = textWidth(s) + 26, x = 30, y = 24;
+  pill(x, y, tw); text(s, x + 8, y + 3, 1, MEM.text);
+  const a = Math.atan2(dy, dx), cx = x + tw - 9, cy = y + 7;    // little arrow toward it
+  ctx.fillStyle = w.L.info.artifact[2] || '#9ff4dc'; ctx.beginPath();
+  ctx.moveTo(cx + Math.cos(a) * 4, cy + Math.sin(a) * 4); ctx.lineTo(cx + Math.cos(a + 2.5) * 4, cy + Math.sin(a + 2.5) * 4); ctx.lineTo(cx + Math.cos(a - 2.5) * 4, cy + Math.sin(a - 2.5) * 4); ctx.fill();
+}
 function drawArtifact(g, t, info, k, fade = 1) {
   const col = info.artifact[2], y = g.y + Math.sin(t * 1.8) * 3 - k * 20, x = g.x;
   ctx.globalAlpha = ((0.12 + 0.06 * Math.sin(t * 2)) * (1 - k)) * fade;
@@ -2352,7 +2377,7 @@ function renderPlay(t, dt) {
     pill(x, y, w2); text(msg, sg.x, y + 3, 1, MEM.text, 'center');
   }
   if (w.garden) { const g = G.garden; for (const p of g.peds) drawPedestal(p, t); const e = g.elder, sq = e.hug > 0 ? Math.sin(Math.min(1, (1.6 - e.hug) / 1.6) * Math.PI) * 0.06 : 0; ctx.save(); ctx.translate(e.x, e.gy); ctx.scale(1 + sq, 1 - sq); CB.anim(ctx, 'el_sleep', t * 3, 0, 0, -1); ctx.restore(); drawFigure(w.goal.x + 2, w.goal.y + 26, t); }
-  else if (!(G.level === 0 && !G.run.elderDone)) drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0);   // level 1's artifact only shows after the Elder has had you
+  else if (!(G.level === 0 && !G.run.elderDone)) { drawBeacon(w.goal, t, L.info.artifact[2] || '#9ff4dc'); drawArtifact(w.goal, t, L.info, G.phase === 'cleared' ? Math.min(1, G.phaseT) : 0); }   // level 1's artifact only shows after the Elder has had you
   for (const p of w.pads) drawPad(p);
   for (let i = 0; i < G.trail.length; i++) { ctx.globalAlpha = i / G.trail.length * 0.5; ctx.fillStyle = '#fff2cc'; ctx.fillRect(Math.round(G.trail[i].x), Math.round(G.trail[i].y), 1, 1); }
   ctx.globalAlpha = 1;
@@ -2420,6 +2445,7 @@ function renderPlay(t, dt) {
   drawOracle(t);
   drawTouchButtons();
   drawTips();
+  drawObjective(t);
   if (G.tutorial && G.phase === 'play') { const m = G.touch ? 'Skip tutorial  >' : 'Skip tutorial (K)  >', w2 = textWidth(m) + 14; pill(VW - w2 - 8, 26, w2); text(m, VW - 8 - w2 / 2, 29, 1, MEM.dim, 'center'); }
   if (G.stuckHint && G.phase === 'play') { membrane(VW / 2 - 90, VH - 48, 180, 26, 8); text(G.touch ? 'Stuck? Tap here to get out' : 'Stuck? Click here or press R', VW / 2, VH - 39, 1, '#9ff4dc', 'center'); }
   if (!G.oracle && G.phase === 'play' && G.askCd <= 0 && !G.touch && canListen()) text('Q: listen', 34, VH - 14, 1, 'rgba(200,190,255,0.55)', 'left', null);
@@ -2433,7 +2459,7 @@ function renderPlay(t, dt) {
     ctx.globalAlpha = Math.max(0, k);
     text(G.tutorial ? 'Tutorial' : `Level ${G.level + 1}`, VW / 2, 104, 2, '#9ff4dc', 'center');
     text(L.info.name, VW / 2, 132, 4, MEM.text, 'center');
-    text(G.tutorial ? 'Nothing here can hurt you for long. Try everything.' : `Somewhere here lies the ${L.info.artifact[0].replace(/^The /, '')}.`, VW / 2, 176, 1, L.info.artifact[2], 'center');
+    text(G.tutorial ? 'Nothing here can hurt you for long. Try everything.' : `Find the ${L.info.artifact[0].replace(/^The /, '')}. Follow the light.`, VW / 2, 176, 1, L.info.artifact[2], 'center');
     ctx.globalAlpha = 1;
   }
   if (G.phase === 'cleared' && !G.w.garden) {
