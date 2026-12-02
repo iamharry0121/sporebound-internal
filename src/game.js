@@ -2536,6 +2536,7 @@ function renderPlay(t, dt) {
     if (a <= 0) G.banner = null; else { ctx.globalAlpha = a; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) text(B.s, VW / 2 + dx, VH * 0.3 + dy, 2, '#0d1a1a', 'center'); text(B.s, VW / 2, VH * 0.3, 2, '#c8fff4', 'center'); ctx.globalAlpha = 1; }
   }
   drawSegSlots(t);
+  drawCine(t);      // bars go under the dialogue so the hooded one's lines stay readable
   drawOracle(t);
   drawTouchButtons();
   drawTips();
@@ -2570,7 +2571,6 @@ function renderPlay(t, dt) {
     ctx.globalAlpha = 1;
   }
   if (G.sproutMsg > 0 && !G.cine) { ctx.globalAlpha = Math.min(1, G.sproutMsg); const m = 'Where you fall, a glowcap grows. Bounce on it.', mw = textWidth(m) + 16; pill(VW / 2 - mw / 2, 56, mw); text(m, VW / 2, 59, 1, '#9ff4ff', 'center'); ctx.globalAlpha = 1; }
-  drawCine(t);
   renderDraft(t);
   if (G.shop) renderShop(t);
   if (G.paused) {
