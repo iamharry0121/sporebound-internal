@@ -716,7 +716,6 @@ function drawGroupMods(b, t) {
   const hd = tier(groupCount(R, GROUPS[0])), sw = Math.min(3, groupCount(R, GROUPS[1])), vn = tier(groupCount(R, GROUPS[2])), at = tier(groupCount(R, GROUPS[3]));
   const na = (hd > 0) + (sw > 0) + (vn > 0) + (at > 0) || 1;
   const aura = (col, r, a) => { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.55 / na; r = 7 + (r - 9) * 0.6; ctx.fillStyle = col; VX.disc(ctx, x, y, r, 1); ctx.restore(); };
-  const moving = Math.hypot(b.vx || 0, b.vy || 0) > 60;
   if (at) {                                       // attuned: a turning halo of light with motes riding it
     aura('#ffa040', 10 + at * 2, 0.12 + at * 0.05);
     const n = 10 + at * 4, r0 = 9 + at;
@@ -724,25 +723,20 @@ function drawGroupMods(b, t) {
     for (let k = 0; k < at + 1; k++) { const a = -t * 2.6 + k / (at + 1) * Math.PI * 2, mx = x + Math.cos(a) * (r0 + 3), my = y + Math.sin(a) * (r0 + 1);
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffd08a'; VX.disc(ctx, mx, my, 2, 1); ctx.restore(); P(mx, my, '#ffffff'); }
   }
-  if (sw) {                                       // swift: blue afterimages when moving, crackling streaks, the black implant with green lights
+  if (sw) {                                       // swift: crackling streaks and the black implant with green lights
     aura('#4aa8ff', 9 + sw * 2, 0.1 + sw * 0.05);
-    if (moving) for (let k = 1; k <= sw + 1; k++) { ctx.globalAlpha = 0.35 / k; ctx.fillStyle = '#7cc4ff'; VX.disc(ctx, x - b.vx * 0.012 * k, y - b.vy * 0.012 * k, 6, 1); ctx.globalAlpha = 1; }
     for (let k = 0; k < sw * 2; k++) { const a = t * 9 + k * 2.3; if (Math.sin(t * 13 + k * 5) < 0.3) continue; const r = 8 + (k % 3); P(x + Math.cos(a) * r, y + Math.sin(a) * r, '#cfe8ff'); P(x + Math.cos(a) * (r + 1), y + Math.sin(a) * (r + 1), '#4aa8ff'); }
     const back = -(Math.sign(b.vx) || G.facing || 1), sx = k => x + back * k;
     for (const [k, dy] of [[5, -4], [6, -3], [6, -2], [6, -1], [6, 0], [6, 1], [5, 2]]) { P(sx(k), y + dy, '#0c0f0c'); P(sx(k - 1), y + dy, '#2a302a'); }
     [[6, -2], [6, 0], [5, 2]].slice(0, sw).forEach(([k, dy], i) => { const on = G.od > 0 || Math.sin(t * 3 - i) > -0.6; P(sx(k), y + dy, on ? '#7dff3a' : '#3a7a20'); if (on) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.fillStyle = '#7dff3a'; VX.disc(ctx, sx(k), y + dy, 2, 1); ctx.restore(); } });
   }
-  if (hd) {                                       // hardy: armour plates bolted round the shell, glowing hot at the seams
+  if (hd) {                                       // hardy: a hot red glow, the spikes live on the sprite
     aura('#ff4a3a', 9 + hd * 2, 0.1 + hd * 0.05);
-    const span = [0.9, 1.4, 1.9][hd - 1];
-    for (let a = -span; a <= span; a += 0.1) { const r = Math.PI / 2 + a; P(x + Math.cos(r) * 6.5, y + Math.sin(r) * 6.5, '#5a1a1a'); P(x + Math.cos(r) * 7.5, y + Math.sin(r) * 7.5, Math.abs(Math.sin(a * 5)) > 0.85 ? '#ffb0a0' : '#c23a30'); }
-    for (let k = 0; k < hd + 1; k++) { const a = Math.PI / 2 + (k - hd / 2) * 0.7, sx2 = x + Math.cos(a) * 8.5, sy2 = y + Math.sin(a) * 8.5; P(sx2, sy2, '#ffd0c8'); P(sx2 + Math.cos(a), sy2 + Math.sin(a), '#e0564c'); }
-    if (hd > 1) for (const s of [-1, 1]) { P(x + s * 3, y - 6, '#c23a30'); P(x + s * 4, y - 7, '#e0564c'); P(x + s * 4, y - 8, '#ffb0a0'); }      // little horns
   }
   if (vn) {                                       // venom: a sickly aura, bubbles rising off the shell, fat drips
     aura('#b46ae0', 9 + vn * 2, 0.12 + vn * 0.05);
     for (let k = 0; k < vn * 3; k++) { const ph = (t * 0.9 + k * 0.37) % 1, bx2 = x + Math.sin(k * 2.1 + t) * 5, by2 = y - 4 - ph * 14; ctx.globalAlpha = 1 - ph; P(bx2, by2, k % 2 ? '#e2b0ff' : '#b46ae0'); if (k % 3 === 0) P(bx2 + 1, by2, '#7a3aa0'); ctx.globalAlpha = 1; }
-    [[-3, 4], [1, 6], [3, 3]].slice(0, vn).forEach(([dx, n], i) => { const len = Math.round(n * (0.6 + 0.4 * Math.sin(t * 2 + i * 1.7))); for (let k = 0; k < len; k++) { P(x + dx, y + 6 + k, k < len - 1 ? '#b46ae0' : '#ffffff'); P(x + dx + 1, y + 6 + k, '#7a3aa0'); } });
+    [[-3, 4], [1, 6], [3, 3]].slice(0, vn).forEach(([dx, n], i) => { const len = Math.round(n * (0.6 + 0.4 * Math.sin(t * 2 + i * 1.7))); for (let k = 0; k < len; k++) { P(x + dx, y + (puffForm() === 'v' ? 8 : 6) + k, k < len - 1 ? '#b46ae0' : '#ffffff'); P(x + dx + 1, y + (puffForm() === 'v' ? 8 : 6) + k, '#7a3aa0'); } });
     for (const [dx, dy] of [[-4, -2], [3, -3], [-1, 1], [4, 1]].slice(0, vn + 1)) P(x + dx, y + dy, Math.sin(t * 5 + dx) > 0 ? '#e2b0ff' : '#c88aff');
   }
 }
@@ -1987,23 +1981,28 @@ function drawFly(f, t, i) {
 const PUFF = ['#8c7452', '#bba47a', '#e3d3ac', '#f6ecd2'], PUFF_OUT = '#1c1420';
 const PUFF_L = (() => { const v = [-0.55, -0.68, 0.48], n = Math.hypot(...v); return v.map(x => x / n); })();
 const phash = (a, b) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
-function sporeSprite(rollQ, sqQ, lx, ly, eyes, mouth) {
-  return PK.cached(`puff:${rollQ}:${sqQ}:${lx}:${ly}:${eyes}:${mouth}`, () => {
-    const W = 16, H = 16, sq = sqQ / 20, R = 5.9, rx = R * (1 + sq), ry = R * (1 - sq), cx = 8, cy = 8 + sq * 3;
+const FORM_TONE = {
+  n: v => v,
+  h: v => [v[0] * 0.55 + 10, v[1] * 0.42 + 4, v[2] * 0.4 + 6],                      // hardy: dark and scorched
+  v: v => [Math.min(255, v[0] * 0.85 + 22), v[1] * 0.78 + 8, Math.min(255, v[2] * 0.8 + 52)], // venom: lavender
+};
+function sporeSprite(rollQ, sqQ, lx, ly, eyes, mouth, form = 'n') {
+  return PK.cached(`puff:${rollQ}:${sqQ}:${lx}:${ly}:${eyes}:${mouth}:${form}`, () => {
+    const W = form === 'n' ? 16 : 20, H = W, sq = sqQ / 20, R = form === 'v' ? 7 : 5.9, rx = R * (1 + sq), ry = R * (1 - sq), cx = W / 2, cy = W / 2 + sq * 3, tone = FORM_TONE[form];
     const roll = rollQ / 12 * Math.PI * 2, ca = Math.cos(roll), sa = Math.sin(roll);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const x2 = c.getContext('2d'), img = x2.createImageData(W, H), d = img.data, M = new Uint8Array(W * H);
     const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-    const set = (i, j, col) => { i = Math.round(i); j = Math.round(j); if (i < 0 || j < 0 || i >= W || j >= H) return; const k = (j * W + i) * 4, v = hex(col); d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = v[2]; d[k + 3] = 255; };
+    const set = (i, j, col, raw) => { i = Math.round(i); j = Math.round(j); if (i < 0 || j < 0 || i >= W || j >= H) return; const k = (j * W + i) * 4, v = raw ? hex(col) : tone(hex(col)); d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = v[2]; d[k + 3] = 255; };
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
       const u = (i + 0.5 - cx) / rx, v = (j + 0.5 - cy) / ry, dd = u * u + v * v;
-      if (dd > 1) continue;
+      if (dd > (form === 'v' ? 1 + 0.14 * Math.cos((Math.atan2(v, u) - roll) * 7) : 1)) continue;   // venom puffs up lumpy
       M[j * W + i] = 1;
       const nz = Math.sqrt(1 - dd), li = u * PUFF_L[0] + v * PUFF_L[1] + nz * PUFF_L[2];
       const lv = li < 0 ? 0 : li < 0.35 ? 1 : li < 0.72 ? 2 : 3;
       let col = PUFF[lv];
       const xr = u * ca + v * sa, yr = -u * sa + v * ca;                    // speckles live on the rolling surface
-      if (nz > 0.3 && phash(Math.round(xr * 7), Math.round(yr * 7)) > 0.86) col = lv > 1 ? '#a88d62' : '#6e5a3e';
+      if (form !== 'v' && nz > 0.3 && phash(Math.round(xr * 7), Math.round(yr * 7)) > 0.86) col = lv > 1 ? '#a88d62' : '#6e5a3e';
       set(i, j, col);
     }
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!M[j * W + i] && ((i > 0 && M[j * W + i - 1]) || (i < W - 1 && M[j * W + i + 1]) || (j > 0 && M[(j - 1) * W + i]) || (j < H - 1 && M[(j + 1) * W + i]))) set(i, j, PUFF_OUT);
@@ -2012,12 +2011,20 @@ function sporeSprite(rollQ, sqQ, lx, ly, eyes, mouth) {
     // the face
     const ex = Math.round(cx + lx * 1.2 - 0.5), ey = Math.round(cy - 0.5 + ly * 0.8 + sq * 2), INK = '#2a1e26';
     for (const x of [ex - 2, ex + 2]) {
-      if (eyes === 'open') { set(x, ey, INK); set(x, ey + 1, INK); }
+      if (form === 'h' && eyes === 'open') { set(x, ey, '#d0601a', 1); set(x, ey + 1, '#8a3208', 1); }
+      else if (form === 'h' && eyes === 'blink') set(x, ey + 1, '#8a3208', 1);
+      else if (eyes === 'open') { set(x, ey, INK, 1); set(x, ey + 1, INK, 1); }
       else if (eyes === 'blink') set(x, ey + 1, INK);
       else if (eyes === 'hurt') { set(x - 1, ey, INK); set(x, ey + 1, INK); set(x + 1, ey, INK); }
       else { set(x, ey + 1, INK); set(x + (x < ex ? 1 : -1), ey, '#6e5a3e'); }     // aiming: narrowed, a brow
     }
-    set(ex - 3, ey + 2, '#f0a0a0'); set(ex + 3, ey + 2, '#f0a0a0');
+    if (form !== 'h') { set(ex - 3, ey + 2, '#f0a0a0'); set(ex + 3, ey + 2, '#f0a0a0'); }
+    if (form === 'h') for (let k = 0; k < 9; k++) {         // spikes over the top and sides
+      const a = -Math.PI / 2 + (k - 4) * 0.47, c = Math.cos(a), sn = Math.sin(a);
+      set(cx - 0.5 + c * (rx + 1.2), cy - 0.5 + sn * (ry + 1.2), '#2a1214', 1);
+      set(cx - 0.5 + c * (rx + 2.2), cy - 0.5 + sn * (ry + 2.2), '#6a2a1c', 1);
+      if (k % 2 === 0) set(cx - 0.5 + c * (rx + 3.1), cy - 0.5 + sn * (ry + 3.1), '#e0564c', 1);
+    }
     if (mouth === 'o') { set(ex, ey + 2, '#6e4a3a'); set(ex, ey + 3, '#6e4a3a'); } else set(ex, ey + 2, '#6e4a3a');
     x2.putImageData(img, 0, 0);
     return c;
@@ -2033,15 +2040,35 @@ function tinted(spr, q) {          // a translucent colour-washed copy of Puff, 
   return arr[q];
 }
 function drawOverdrive(b, spr, sqQ) {
-  const k = Math.min(1, G.od / 0.4), q = Math.floor((G.time * 1.6 % 1) * 16), oy = 8 + sqQ / 20 * 3;
+  const k = Math.min(1, G.od / 0.4), q = Math.floor((G.time * 1.6 % 1) * 16), oy = spr.width / 2 + sqQ / 20 * 3;
   const g = ctx.createRadialGradient(b.x, b.y, 2, b.x, b.y, 46);   // green glow fading into the level
   g.addColorStop(0, `rgba(110,255,70,${0.42 * k})`); g.addColorStop(0.5, `rgba(80,220,60,${0.16 * k})`); g.addColorStop(1, 'rgba(60,200,50,0)');
   ctx.fillStyle = g; ctx.fillRect(b.x - 46, b.y - 46, 92, 92);
   const tr = G.odTrail || (G.odTrail = []);
   if (!tr.length || G.time - tr[tr.length - 1].t > 0.05) tr.push({ x: b.x, y: b.y, s: spr, q, t: G.time, oy });
   while (tr.length && G.time - tr[0].t > 0.32) tr.shift();
-  for (const e of tr) PK.blit(ctx, tinted(e.s, e.q), 8, e.oy, e.x, e.y, false, 1, Math.max(0, 0.55 - (G.time - e.t) * 1.7) * k);
-  PK.blit(ctx, tinted(spr, q), 8, oy, b.x, b.y, false, 1, 0.82);
+  for (const e of tr) PK.blit(ctx, tinted(e.s, e.q), e.s.width / 2, e.oy, e.x, e.y, false, 1, Math.max(0, 0.55 - (G.time - e.t) * 1.7) * k);
+  PK.blit(ctx, tinted(spr, q), spr.width / 2, oy, b.x, b.y, false, 1, 0.82);
+}
+function puffForm() {           // the strongest of hardy or venom reshapes puff
+  const R = G.run; if (!R || !R.owned) return 'n';
+  const hd = groupCount(R, GROUPS[0]), vn = groupCount(R, GROUPS[2]);
+  return !hd && !vn ? 'n' : hd >= vn ? 'h' : 'v';
+}
+function drawSande(b, spr, ay, sp) {   // swift: sandevistan afterimages in shifting colours
+  const sw = G.run ? Math.min(3, groupCount(G.run, GROUPS[1])) : 0, tr = b.sande || (b.sande = []);
+  if (!sw || G.state !== 'play') { tr.length = 0; return; }
+  if (sp > 60 && (!tr.length || G.time - tr[tr.length - 1].t > 0.035)) tr.push({ x: b.x, y: b.y, s: spr, ay, q: tr.length ? tr[tr.length - 1].q + 1 : 0, t: G.time });
+  const life = 0.1 + sw * 0.06;
+  while (tr.length && G.time - tr[0].t > life) tr.shift();
+  for (const e of tr) PK.blit(ctx, sandeTint(e.s, e.q % SANDE.length), e.s.width / 2, e.ay, e.x, e.y, false, 1, 0.8 * (1 - (G.time - e.t) / life));
+}
+const SANDE = ['#3affc8', '#ff4ad8', '#7dff3a', '#4ab8ff', '#ffe14a'], sandeMap = new WeakMap();
+function sandeTint(spr, k) {           // a solid neon copy of puff
+  let arr = sandeMap.get(spr); if (!arr) sandeMap.set(spr, arr = []);
+  if (!arr[k]) { const c = document.createElement('canvas'); c.width = spr.width; c.height = spr.height; const x = c.getContext('2d');
+    x.drawImage(spr, 0, 0); x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.8; x.fillStyle = SANDE[k]; x.fillRect(0, 0, c.width, c.height); arr[k] = c; }
+  return arr[k];
 }
 function drawBall(b, t, alpha = 1) {
   const sp = Math.hypot(b.vx || 0, b.vy || 0), air = !b.grounded && sp > 120;
@@ -2050,12 +2077,13 @@ function drawBall(b, t, alpha = 1) {
   const lx = sp > 25 ? Math.round(Math.max(-1, Math.min(1, b.vx / 80))) : (G.facing || 0) * (G.state === 'play' ? 1 : 0), ly = sp > 60 ? Math.round(Math.max(-1, Math.min(1, b.vy / 200))) : 0;
   const hurt = G.state === 'play' && G.iframes > 0, aiming = G.state === 'play' && (G.aim || G.kbAim.on);
   const eyes = hurt ? 'hurt' : aiming ? 'aim' : (t % 3.3) < 0.12 ? 'blink' : 'open';
-  const spr = sporeSprite(rollQ, sqQ, lx, ly, eyes, sp > 330 ? 'o' : '-');
-  if (sp > 300 && alpha === 1 && G.state === 'play' && G.phase === 'play' && (G.time - (b.ghostT || 0)) > 0.025) { b.ghostT = G.time; VX.ghost(spr, 8, 8 + sqQ / 20 * 3, b.x, b.y, 0.4); }
+  const form = puffForm(), spr = sporeSprite(rollQ, sqQ, lx, ly, eyes, sp > 330 ? 'o' : '-', form), ax = spr.width / 2, ay = ax + sqQ / 20 * 3;
+  if (alpha === 1 && !(G.od > 0)) drawSande(b, spr, ay, sp);
+  if (sp > 300 && alpha === 1 && G.state === 'play' && G.phase === 'play' && (G.time - (b.ghostT || 0)) > 0.025) { b.ghostT = G.time; VX.ghost(spr, ax, ay, b.x, b.y, 0.4); }
   if (G.od > 0 && alpha === 1) drawOverdrive(b, spr, sqQ);
-  else PK.blit(ctx, spr, 8, 8 + sqQ / 20 * 3, b.x, b.y, false, 1, alpha);
+  else PK.blit(ctx, spr, ax, ay, b.x, b.y, false, 1, alpha);
   // every landing puffs warm spores out of the pore; a lazy wisp drifts up the rest of the time
-  const top = b.y - 5.9 * (1 - sq) - 1;
+  const top = b.y - (form === 'v' ? 7.6 : 5.9) * (1 - sq) - 1;
   if ((b.land || 0) > 0.35 && !b._puffed && G.state === 'play') { b._puffed = true; burst(b.x, top, 6, { color: PUFF_SPORES, speed: 45, life: 0.7, g: -30, angle: -Math.PI / 2, spread: 1.8 }); }
   if ((b.land || 0) < 0.1) b._puffed = false;
   ctx.globalAlpha = alpha * 0.85;
