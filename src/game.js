@@ -1101,7 +1101,7 @@ function drawRecap(t) {      // this level's falls, popping up along the way you
   ctx.fillStyle = '#fff6e0'; ctx.fillRect(x0 - 2, y - 2, 3, 3); ctx.fillStyle = w.L.info.artifact[2]; ctx.fillRect(x1 - 1, y - 2, 3, 3);
 }
 function capBounce(s, top) {
-  const b = G.ball; G.capChain = (G.capChain || 0) + 1; s.bloom = 1;
+  const b = G.ball; G.capChain = (G.capChain || 0) + 1; s.bloom = 1; G.hitstop = Math.max(G.hitstop || 0, G.capChain > 1 ? 0.03 : 0.08);
   if (G.capChain > 1) { AU.chain(G.capChain); popup('x' + G.capChain, b.x, b.y - 14, G.capChain >= 4 ? '#ffe9a8' : '#9ff4ff'); G.chainPop = 1; }
   if (!G.run.capMoment) {      // the first time a fall pays you back
     G.run.capMoment = true; G.slowT = 0.9; AU.bloomChime(); if (tipNow && tipNow.id === 'sprout') tipNow = null;
@@ -2499,7 +2499,7 @@ function renderPlay(t, dt) {
     G.bloomK = (G.bloomK || 0) + (tgt - (G.bloomK || 0)) * Math.min(1, dt * 1.5); AU.bloom(G.bloomK);
     if (G.bloomK > 0.02 && !G.w.garden) { ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 0.4 * G.bloomK; ctx.fillStyle = mood().spore[1]; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } }
   VX.drawVignette(Math.max(0.45 + (G.tutorial ? 0.15 : Math.max(0, G.level) * 0.06), (G.dark || 0)));
-  if (G.flashA > 0) { ctx.globalAlpha = G.fxMax ? Math.min(1, G.flashA) : Math.min(0.35, G.flashA * 0.5); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
+  if (G.flashA > 0) { ctx.globalAlpha = G.fxMax ? Math.min(0.6, G.flashA) : Math.min(0.35, G.flashA * 0.5); ctx.fillStyle = G.flashCol || '#ffffff'; ctx.fillRect(0, 0, VW, VH); ctx.globalAlpha = 1; G.flashA -= dt * 2.6; }
   if (G.aim) {
     ctx.strokeStyle = 'rgba(234,255,246,0.35)'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(G.aim.sx + 0.5, G.aim.sy + 0.5); ctx.lineTo(G.aim.x + 0.5, G.aim.y + 0.5); ctx.stroke();
@@ -2570,6 +2570,7 @@ function renderPlay(t, dt) {
     ctx.globalAlpha = k; drawRecap(t);
     ctx.globalAlpha = 1;
   }
+  if (G.sproutMsg > 1.7 && !G.cine) { ctx.globalAlpha = Math.min(1, (G.sproutMsg - 1.7) * 4); text('BOUNCE BACK', VW / 2, 84, 3, '#d8ffd0', 'center'); ctx.globalAlpha = 1; }
   if (G.sproutMsg > 0 && !G.cine) { ctx.globalAlpha = Math.min(1, G.sproutMsg); const m = 'Where you fall, a glowcap grows. Bounce on it.', mw = textWidth(m) + 16; pill(VW / 2 - mw / 2, 56, mw); text(m, VW / 2, 59, 1, '#9ff4ff', 'center'); ctx.globalAlpha = 1; }
   renderDraft(t);
   if (G.shop) renderShop(t);
@@ -2585,7 +2586,7 @@ function renderPlay(t, dt) {
     const row = (s, y, col) => { const w = textWidth(s) + 14; pill(VW / 2 - w / 2, y - 3, w); text(s, VW / 2, y, 1, col, 'center'); };
     row(G.touch ? 'Main menu' : 'Q  main menu', MENU_ROW.y, '#ffe2a8');
     row((G.touch ? '' : 'F  ') + (document.fullscreenElement ? 'exit fullscreen' : 'fullscreen'), FULL_ROW.y, MEM.text);
-    row((G.touch ? '' : 'X  ') + (G.fxMax ? 'effects: max' : 'effects: calm'), FX_ROW.y, G.fxMax ? '#ffb0c8' : MEM.text);
+    row((G.touch ? '' : 'X  ') + (G.fxMax ? 'effects: max' : 'effects: calm (reduced motion)'), FX_ROW.y, G.fxMax ? '#ffb0c8' : MEM.text);
     text(AU.muted ? 'M  sound off' : 'M  sound on', VW / 2, 286, 1, MEM.dim, 'center');
     if (!G.touch) drawControls();
   }
@@ -2658,6 +2659,7 @@ function renderIntro(k) {      // cold open: puff drops out of the dark, lands, 
   const fall = Math.min(k, tl), y = -20 + (gy + 20) * (fall / tl) ** 2, land = k > tl ? Math.max(0, 1 - (k - tl) * 4) : 0;
   if (k > tl && !G.introLanded) { G.introLanded = true; if (AU.ctx) AU.hit('ground', 500); }
   if (k > tl + 0.15) drawSprouts(k, [{ x: x + 16, y: wy, t: k - tl - 0.15, sq: 0 }]);
+  if (k > tl + 0.6 && !G.introPop) { G.introPop = true; if (AU.ctx) AU.capPop(0); }
   drawBall({ x, y, vx: 0, vy: k < tl ? 400 : 0, roll: 0, land }, k);
   if (k > tl + 1.1) { ctx.globalAlpha = Math.min(1, (k - tl - 1.1) * 1.5); drawLogo(k, 60); ctx.globalAlpha = 1; }
   if (k > 0.5) text(G.touch ? 'tap to skip' : 'any key to skip', VW - 10, VH - 14, 1, '#3a4a4a', 'right');
