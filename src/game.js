@@ -713,28 +713,37 @@ function puffMods() {
 function drawGroupMods(b, t) {
   const R = G.run, x = Math.round(b.x), y = Math.round(b.y), P = (px, py, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(px), Math.round(py), 1, 1); };
   const tier = n => n >= 4 ? 3 : n >= 2 ? 2 : n;
-  const hd = tier(groupCount(R, GROUPS[0])), sw = Math.min(3, swiftN()), vn = tier(groupCount(R, GROUPS[2])), at = tier(groupCount(R, GROUPS[3]));
-  if (at) {                                       // attuned: a warm rim glow and an orbiting mote
-    ctx.globalAlpha = 0.25 + at * 0.15;
-    for (let a = 0; a < 32; a++) { const r = a / 32 * Math.PI * 2; P(x + Math.cos(r) * 7, y + Math.sin(r) * 7, a % 2 ? '#e8903e' : '#ffb35c'); }
-    ctx.globalAlpha = 1; const m = t * 2.2; P(x + Math.cos(m) * 10, y + Math.sin(m) * 6 - 2, '#ffe2a8');
+  const hd = tier(groupCount(R, GROUPS[0])), sw = Math.min(3, groupCount(R, GROUPS[1])), vn = tier(groupCount(R, GROUPS[2])), at = tier(groupCount(R, GROUPS[3]));
+  const na = (hd > 0) + (sw > 0) + (vn > 0) + (at > 0) || 1;
+  const aura = (col, r, a) => { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a * 0.55 / na; r = 7 + (r - 9) * 0.6; ctx.fillStyle = col; VX.disc(ctx, x, y, r, 1); ctx.restore(); };
+  const moving = Math.hypot(b.vx || 0, b.vy || 0) > 60;
+  if (at) {                                       // attuned: a turning halo of light with motes riding it
+    aura('#ffa040', 10 + at * 2, 0.12 + at * 0.05);
+    const n = 10 + at * 4, r0 = 9 + at;
+    for (let k = 0; k < n; k++) { const a = t * 1.6 + k / n * Math.PI * 2; if (k % 2) continue; P(x + Math.cos(a) * r0, y + Math.sin(a) * r0 * 0.9, k % 4 ? '#ffb35c' : '#ffe2a8'); }
+    for (let k = 0; k < at + 1; k++) { const a = -t * 2.6 + k / (at + 1) * Math.PI * 2, mx = x + Math.cos(a) * (r0 + 3), my = y + Math.sin(a) * (r0 + 1);
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.fillStyle = '#ffd08a'; VX.disc(ctx, mx, my, 2, 1); ctx.restore(); P(mx, my, '#ffffff'); }
   }
-  if (hd) {                                       // hardy: a red rind around the lower shell
-    const span = [0.5, 0.9, 1.25][hd - 1];
-    for (let a = -span; a <= span; a += 0.12) { const r = Math.PI / 2 + a; P(x + Math.cos(r) * 6.2, y + Math.sin(r) * 6.2, Math.abs(a) > span - 0.2 ? '#a83a34' : '#7a2a2a'); }
-    if (hd > 2) { P(x - 4, y + 4, '#ffb0a0'); P(x + 4, y + 4, '#ffb0a0'); }
-  }
-  if (sw) {                                       // swift: a black implant down the back, a green light per mutation
+  if (sw) {                                       // swift: blue afterimages when moving, crackling streaks, the black implant with green lights
+    aura('#4aa8ff', 9 + sw * 2, 0.1 + sw * 0.05);
+    if (moving) for (let k = 1; k <= sw + 1; k++) { ctx.globalAlpha = 0.35 / k; ctx.fillStyle = '#7cc4ff'; VX.disc(ctx, x - b.vx * 0.012 * k, y - b.vy * 0.012 * k, 6, 1); ctx.globalAlpha = 1; }
+    for (let k = 0; k < sw * 2; k++) { const a = t * 9 + k * 2.3; if (Math.sin(t * 13 + k * 5) < 0.3) continue; const r = 8 + (k % 3); P(x + Math.cos(a) * r, y + Math.sin(a) * r, '#cfe8ff'); P(x + Math.cos(a) * (r + 1), y + Math.sin(a) * (r + 1), '#4aa8ff'); }
     const back = -(Math.sign(b.vx) || G.facing || 1), sx = k => x + back * k;
     for (const [k, dy] of [[5, -4], [6, -3], [6, -2], [6, -1], [6, 0], [6, 1], [5, 2]]) { P(sx(k), y + dy, '#0c0f0c'); P(sx(k - 1), y + dy, '#2a302a'); }
-    [[6, -2], [6, 0], [5, 2]].slice(0, sw).forEach(([k, dy], i) => P(sx(k), y + dy, G.od > 0 || Math.sin(t * 3 - i) > -0.6 ? '#7dff3a' : '#3a7a20'));
+    [[6, -2], [6, 0], [5, 2]].slice(0, sw).forEach(([k, dy], i) => { const on = G.od > 0 || Math.sin(t * 3 - i) > -0.6; P(sx(k), y + dy, on ? '#7dff3a' : '#3a7a20'); if (on) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35; ctx.fillStyle = '#7dff3a'; VX.disc(ctx, sx(k), y + dy, 2, 1); ctx.restore(); } });
   }
-  if (vn) {                                       // venom: toxin dripping off the bottom
-    [[-3, 3], [1, 5], [3, 2]].slice(0, vn).forEach(([dx, n], i) => {
-      const len = Math.round(n * (0.6 + 0.4 * Math.sin(t * 2 + i * 1.7)));
-      for (let k = 0; k < len; k++) P(x + dx, y + 6 + k, k < len - 1 ? '#b46ae0' : '#e2b0ff');
-    });
-    P(x - 4, y - 2, '#c88aff'); if (vn > 1) P(x + 4, y - 1, '#c88aff');
+  if (hd) {                                       // hardy: armour plates bolted round the shell, glowing hot at the seams
+    aura('#ff4a3a', 9 + hd * 2, 0.1 + hd * 0.05);
+    const span = [0.9, 1.4, 1.9][hd - 1];
+    for (let a = -span; a <= span; a += 0.1) { const r = Math.PI / 2 + a; P(x + Math.cos(r) * 6.5, y + Math.sin(r) * 6.5, '#5a1a1a'); P(x + Math.cos(r) * 7.5, y + Math.sin(r) * 7.5, Math.abs(Math.sin(a * 5)) > 0.85 ? '#ffb0a0' : '#c23a30'); }
+    for (let k = 0; k < hd + 1; k++) { const a = Math.PI / 2 + (k - hd / 2) * 0.7, sx2 = x + Math.cos(a) * 8.5, sy2 = y + Math.sin(a) * 8.5; P(sx2, sy2, '#ffd0c8'); P(sx2 + Math.cos(a), sy2 + Math.sin(a), '#e0564c'); }
+    if (hd > 1) for (const s of [-1, 1]) { P(x + s * 3, y - 6, '#c23a30'); P(x + s * 4, y - 7, '#e0564c'); P(x + s * 4, y - 8, '#ffb0a0'); }      // little horns
+  }
+  if (vn) {                                       // venom: a sickly aura, bubbles rising off the shell, fat drips
+    aura('#b46ae0', 9 + vn * 2, 0.12 + vn * 0.05);
+    for (let k = 0; k < vn * 3; k++) { const ph = (t * 0.9 + k * 0.37) % 1, bx2 = x + Math.sin(k * 2.1 + t) * 5, by2 = y - 4 - ph * 14; ctx.globalAlpha = 1 - ph; P(bx2, by2, k % 2 ? '#e2b0ff' : '#b46ae0'); if (k % 3 === 0) P(bx2 + 1, by2, '#7a3aa0'); ctx.globalAlpha = 1; }
+    [[-3, 4], [1, 6], [3, 3]].slice(0, vn).forEach(([dx, n], i) => { const len = Math.round(n * (0.6 + 0.4 * Math.sin(t * 2 + i * 1.7))); for (let k = 0; k < len; k++) { P(x + dx, y + 6 + k, k < len - 1 ? '#b46ae0' : '#ffffff'); P(x + dx + 1, y + 6 + k, '#7a3aa0'); } });
+    for (const [dx, dy] of [[-4, -2], [3, -3], [-1, 1], [4, 1]].slice(0, vn + 1)) P(x + dx, y + dy, Math.sin(t * 5 + dx) > 0 ? '#e2b0ff' : '#c88aff');
   }
 }
 function drawPuffMods(b, t, top) {
