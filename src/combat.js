@@ -191,6 +191,11 @@ window.makeCombat = function (A) {
     AU.rivalHurt();
     if (e.hp <= 0) kill(e);
   }
+  function areaHit(x, y, r, dmg) {      // everything caught in a radius takes a hit, pushed away from the centre
+    let n = 0;
+    for (const e of S.enemies) { if (e.dead) continue; const h = hitbox(e); if (!h) continue; const dx = h.x - x, dy = h.y - y, d = Math.hypot(dx, dy); if (d > r + h.r) continue; damage(e, dmg, (dx / (d || 1)) * 160, -120); n++; }
+    return n;
+  }
   function kill(e) {
     e.dead = true; S.kills++; G.kills = S.kills;
     S.killed.add(e.id);
@@ -237,6 +242,9 @@ window.makeCombat = function (A) {
   function blast(tx, ty) {
     if (G.phase !== 'play' || S.cd > 0) return false;
     const b = G.ball, R = G.run;
+    let best = null, bd = 56 * 56;      // snap to a rival near where you aimed
+    for (const e of S.enemies) { if (e.dead) continue; const h = hitbox(e); if (!h) continue; const d = (h.x - tx) ** 2 + (h.y - ty) ** 2; if (d < bd) { bd = d; best = h; } }
+    if (best) { tx = best.x; ty = best.y; }
     const sp = 330, TOX_G = 140;
     let dx = tx - b.x, dy = ty - b.y; const t0 = Math.hypot(dx, dy) / sp;
     dy -= 0.5 * TOX_G * t0 * t0;                         // aim a touch high so the arc passes right through the click
@@ -1133,6 +1141,6 @@ window.makeCombat = function (A) {
 
   const elderActive = () => !!S.elder && S.elder.state !== 'sated';
   const stalking = () => !!S.stalk && S.stalk.state === 'stalk';
-  return { anim, S, reset, update, fxTick, updateElder, drawElder, elderActive, stalking, noteLoss, draw, drawReticle, blast, autoBlast, hurtPlayer, damage, makeShroom, makeDrift, makeWorm, makeBloater, makeMite, makeLancer, nova, sporeCloud, stunAll, simLeap, lights, disc };
+  return { areaHit, anim, S, reset, update, fxTick, updateElder, drawElder, elderActive, stalking, noteLoss, draw, drawReticle, blast, autoBlast, hurtPlayer, damage, makeShroom, makeDrift, makeWorm, makeBloater, makeMite, makeLancer, nova, sporeCloud, stunAll, simLeap, lights, disc };
 };
 })();

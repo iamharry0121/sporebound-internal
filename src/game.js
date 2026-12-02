@@ -1052,7 +1052,7 @@ function plantSprout(x, y, count) {
       const sp = G.sprouts || (G.sprouts = []);
       const F = G.run.falls || (G.run.falls = []), note = (G.capn = (G.capn || 0) + 1) - 1;      // counts per level so the recap matches
       if (!G.tutorial && F.length < 300) F.push({ lv: G.level, x: tx * TS + 8 });
-      sp.push({ x: tx * TS + 8, y: ty * TS, t: 0, sq: 0, water: t === '~', note }); if (sp.length > 8) sp.shift();
+      sp.push({ x: tx * TS + 8, y: ty * TS, t: 0, sq: 0, water: t === '~', note }); if (sp.length > 12) sp.shift();
       if (count) { G.run.spores++; G.sporePop = 1; }
       if (!G.run.sprouted) { G.run.sprouted = true; G.sproutMsg = 2.5; }
       return;
@@ -1063,7 +1063,7 @@ function updateSprouts(dt) {
   const b = G.ball;
   for (const s of G.sprouts || []) {
     s.t += dt; if (s.sq > 0) s.sq = Math.max(0, s.sq - dt * 4);
-    if (!s.popped && s.t > 0.45) { s.popped = true; s.sq = 1; AU.capPop(s.note || 0); burst(s.x, s.y - 10, 8, { color: ['#9ff4ff', '#e0fff8', '#c8fff0'], speed: 70, life: 0.6, g: -20 }); }
+    if (!s.popped && s.t > 0.45) { s.popped = true; s.sq = 1; AU.capPop(s.note || 0); if (CB.areaHit(s.x, s.y - 10, 34, 1)) VX.ring(s.x, s.y - 10, 34, { col: '#9ff4ff', speed: 160 }); burst(s.x, s.y - 10, 8, { color: ['#9ff4ff', '#e0fff8', '#c8fff0'], speed: 70, life: 0.6, g: -20 }); }
     const top = s.y - sproutH(s) + 4;
     if (G.phase === 'play' && s.t > 1.2 && b.vy > 40 && Math.abs(b.x - s.x) < 10 && b.y + PHYS.R > top - 2 && b.y + PHYS.R < top + 8) {
       b.y = top - PHYS.R; b.vy = -Math.max(380, b.vy * 0.75); s.sq = 1; AU.cap(); resetAirCharges(); capBounce(s, top);
@@ -1100,8 +1100,50 @@ function drawRecap(t) {      // this level's falls, popping up along the way you
   });
   ctx.fillStyle = '#fff6e0'; ctx.fillRect(x0 - 2, y - 2, 3, 3); ctx.fillStyle = w.L.info.artifact[2]; ctx.fillRect(x1 - 1, y - 2, 3, 3);
 }
+// four hard-coded moves on Z X C V, each on its own cooldown
+const MOVES = { z: { cd: 0, max: 1.2 }, x: { cd: 0, max: 2.5 }, c: { cd: 0, max: 3 }, v: { cd: 0, max: 5 } };
+function useMove(k) {
+  const b = G.ball, m = MOVES[k]; if (!b || G.phase !== 'play' || G.paused || m.cd > 0 || G.w.garden) return;
+  m.cd = m.max; const dir = Math.sign(b.vx) || G.facing || 1;
+  if (k === 'z') {      // spore dash: a burst forward that cuts through rivals
+    b.vx = dir * 420; b.vy = Math.min(b.vy, -60); G.dashT = 0.25; AU.shoot(0.6);
+    burst(b.x, b.y, 10, { color: ['#9ff4ff', '#ffffff'], speed: 120, life: 0.35, angle: dir > 0 ? Math.PI : 0, spread: 0.7 });
+  } else if (k === 'x') {      // thorn whirl: a ring of spinning spores that shreds anything close
+    G.whirlT = 1.4; AU.blast();
+  } else if (k === 'c') {      // cap slam: drop like a stone, shockwave on landing (or right away on the ground)
+    if (b.grounded) slamHit(); else { b.vx *= 0.2; b.vy = 560; G.slamming = true; }
+  } else if (k === 'v') {      // spore nova: toxin in every direction
+    for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; CB.S.toxins.push({ x: b.x, y: b.y, vx: Math.cos(a) * 300, vy: Math.sin(a) * 300, life: 0.6, dmg: G.run.toxDmg * 1.2, trail: [] }); }
+    VX.ring(b.x, b.y, 50, { col: '#b6ff5a', speed: 260 }); AU.blast(); G.hitstop = Math.max(G.hitstop || 0, 0.06); G.flashA = Math.max(G.flashA || 0, 0.2); G.flashCol = '#d8ffb0';
+  }
+}
+function slamHit() {
+  const b = G.ball; G.slamming = false; const n = CB.areaHit(b.x, b.y, 60, 2);
+  VX.ring(b.x, b.y + 4, 60, { col: '#ffe9a8', speed: 300 }); burst(b.x, b.y + 5, 18, { color: ['#cbb894', '#ffe9a8', '#ffffff'], speed: 160, life: 0.5, g: 200 });
+  AU.thump(1); G.hitstop = Math.max(G.hitstop || 0, n ? 0.09 : 0.05); VX.kick(0.12, 0, 3);
+}
+function updateMoves(dt) {
+  for (const k in MOVES) MOVES[k].cd = Math.max(0, MOVES[k].cd - dt);
+  const b = G.ball; if (!b) return;
+  if (G.dashT > 0) { G.dashT -= dt; CB.areaHit(b.x, b.y, 10, 1) && (G.dashT = 0); }
+  if (G.whirlT > 0) { G.whirlT -= dt; G.whirlTick = (G.whirlTick || 0) - dt; if (G.whirlTick <= 0) { G.whirlTick = 0.2; CB.areaHit(b.x, b.y, 22, 1); } }
+  if (G.slamming && b.grounded) slamHit();
+}
+function drawMoves(t) {
+  const b = G.ball; if (!b) return;
+  if (G.whirlT > 0) for (let i = 0; i < 10; i++) { const a = t * 12 + i / 10 * Math.PI * 2, r = 16 + Math.sin(t * 20 + i) * 2; ctx.fillStyle = i % 2 ? '#b6ff5a' : '#e8ffb0'; ctx.fillRect(Math.round(b.x + Math.cos(a) * r), Math.round(b.y + Math.sin(a) * r * 0.7), 2, 2); }
+  if (G.slamming) { ctx.fillStyle = '#ffe9a8'; for (let k = 1; k < 5; k++) ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y - 8 - k * 5), 2, 3); }
+}
+function drawMoveBar() {      // tiny cooldown chips bottom-centre
+  if (G.touch || G.phase !== 'play') return;
+  const keys = ['z', 'x', 'c', 'v'], names = ['dash', 'whirl', 'slam', 'nova'], w = 46, x0 = VW / 2 - (w * 4 + 6) / 2, y = VH - 20;
+  keys.forEach((k, i) => { const m = MOVES[k], x = x0 + i * (w + 2), r = m.cd / m.max;
+    pill(x, y, w); ctx.fillStyle = 'rgba(0,0,0,0.5)'; if (r > 0) ctx.fillRect(x + 2, y + 2, Math.round((w - 4) * r), 10);
+    text(k.toUpperCase() + ' ' + names[i], x + w / 2, y + 3, 1, r > 0 ? MEM.dim : '#eaff8a', 'center'); });
+}
 function capBounce(s, top) {
-  const b = G.ball; G.capChain = (G.capChain || 0) + 1; s.bloom = 1; G.hitstop = Math.max(G.hitstop || 0, G.capChain > 1 ? 0.03 : 0.08);
+  const b = G.ball; G.capChain = (G.capChain || 0) + 1; s.bloom = 1;
+  if (!s.healed) { s.healed = true; G.run.dna = Math.min(G.run.dnaMax, G.run.dna + 4); popup('+4 DNA', s.x, top - 10, '#b6ffb0'); } G.hitstop = Math.max(G.hitstop || 0, G.capChain > 1 ? 0.03 : 0.08);
   if (G.capChain > 1) { AU.chain(G.capChain); popup('x' + G.capChain, b.x, b.y - 14, G.capChain >= 4 ? '#ffe9a8' : '#9ff4ff'); G.chainPop = 1; }
   if (!G.run.capMoment) {      // the first time a fall pays you back
     G.run.capMoment = true; G.slowT = 0.9; AU.bloomChime(); if (tipNow && tipNow.id === 'sprout') tipNow = null;
@@ -1206,7 +1248,7 @@ function fixedUpdate(dt) {
     if (!b.grounded && Math.hypot(b.vx, b.vy) < 14) { G.wedgeT = (G.wedgeT || 0) + dt; if (G.wedgeT > 0.3) { b.coyote = Math.max(b.coyote, PHYS.COYOTE); resetAirCharges(); } } else G.wedgeT = 0;
     CB.update(dt);
     if (G.phase !== 'play') return;      // a rival may have just taken your last DNA
-    unstuckCheck(dt); tipCheck();
+    unstuckCheck(dt); tipCheck(); updateMoves(dt);
     // remember the last safe footing to respawn on
     const tx0 = Math.floor((b.x - 9) / TS), tx1 = Math.floor((b.x + 9) / TS), ty = Math.floor((b.y + PHYS.R + 2) / TS);
     const footing = ['#', '-'].includes(tileAt(w, tx0, ty)) && ['#', '-'].includes(tileAt(w, tx1, ty));
@@ -2454,6 +2496,7 @@ function renderPlay(t, dt) {
       for (const [name, px, py] of L.chunk(gx, gy).deco) spr(ctx, name, px, py);
   for (const [ccx, ccy, c] of vis) ctx.drawImage(c.terr, ccx * CHUNK_PX, ccy * CHUNK_PX - TS);
   if (w.garden) { drawBlossom(t); drawPetalCarpet(t); drawGardenCaps(t); drawSpiritMotes(t); }
+  drawMoves(t);
   drawFlora(t, false);
   for (const c of w.caps) if (Math.abs(c.ox - cam.x - VW / 2) < VW) drawCap(c);
   drawSprouts(t);
